@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://v3.wails.io/schemas/wails.v3.json
+version: 3
+project:
+  name: farmacia-go
+  product_name: farmacia-go
+  identifier: dev.alexbyxd.farmaciago
+  version: 0.1.0
+  binary_name: farmacia-go
+  company: Alexbyxd
+  description: A farmacia-go application
+  copyright: © 2026, Alexbyxd
+  comments: This is a comment
+  native: true
+  icon: build/appicon.png
+frontend:
+  disabled: true
+build:
+  output: bin
+dev:
+  watch: ['**/*.go', go.mod, go.sum, wails.yaml]
+darwin:
+  minimum_version: "13.0"
+  formats: [dmg]
+windows:
+  formats: [nsis]
+linux:
+  formats: [deb, rpm, archlinux, appimage]
+packages:
+  dmg:
+    background: build/darwin/dmg-background.png
+  deb:
+    maintainer: Alexbyxd <alexbaltazarcastellon141@gmail.com>
+  rpm:
+    maintainer: Alexbyxd <alexbaltazarcastellon141@gmail.com>
+  archlinux:
+    maintainer: Alexbyxd <alexbaltazarcastellon141@gmail.com>
