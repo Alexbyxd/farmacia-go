@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "ucr3cl28",
+      "file": "01-clasica-administrativa.html",
+      "selector": "#toggle-form",
+      "excerpt": "Formulario",
+      "comment": "esto no debe haber",
+      "createdAt": "2026-12-31T16:54:23.417Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:37:38.590Z",
+      "resolvedAt": "2026-12-31T22:39:28.093Z",
+      "resolution": "Quité el toggle Listado/Formulario, agregué barra de filtros (presentación y orden), pie con paginación (rango, filas por página, anterior/siguiente), botón para compactar la sidebar a íconos, y el contador de productos en el ítem Productos."
+    },
+    {
+      "id": "osu76tia",
+      "file": "01-clasica-administrativa.html",
+      "selector": "#view-list > div:nth-of-type(3)",
+      "excerpt": "Si la búsqueda no encuentra coincidencias, la tabla muestra un aviso con el botón Quitar filtro.",
+      "comment": "aca tampoco hay el pie de pagina es decir la paginacion",
+      "createdAt": "2026-12-31T16:54:57.164Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:37:38.590Z",
+      "resolvedAt": "2026-12-31T22:39:28.093Z",
+      "resolution": "Quité el toggle Listado/Formulario, agregué barra de filtros (presentación y orden), pie con paginación (rango, filas por página, anterior/siguiente), botón para compactar la sidebar a íconos, y el contador de productos en el ítem Productos."
+    },
+    {
+      "id": "ya8nmwh3",
+      "file": "01-clasica-administrativa.html",
+      "selector": "#view-list > div:nth-of-type(1)",
+      "excerpt": "Buscar productos Ordenados por código de producto",
+      "comment": "tiene que haber barra de filtrado",
+      "createdAt": "2026-12-31T22:36:42.834Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:37:38.590Z",
+      "resolvedAt": "2026-12-31T22:39:28.093Z",
+      "resolution": "Quité el toggle Listado/Formulario, agregué barra de filtros (presentación y orden), pie con paginación (rango, filas por página, anterior/siguiente), botón para compactar la sidebar a íconos, y el contador de productos en el ítem Productos."
+    },
+    {
+      "id": "01h6osv3",
+      "file": "01-clasica-administrativa.html",
+      "selector": "body > div > nav",
+      "excerpt": "Farmacia Rivadavia Administración Productos Ventas PRONTO Compras PRONTO Mostrador 1 Turno mañana · Administración",
+      "comment": "debe haber la opcion de compactarlo",
+      "createdAt": "2026-12-31T22:37:10.488Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:37:38.590Z",
+      "resolvedAt": "2026-12-31T22:39:28.093Z",
+      "resolution": "Quité el toggle Listado/Formulario, agregué barra de filtros (presentación y orden), pie con paginación (rango, filas por página, anterior/siguiente), botón para compactar la sidebar a íconos, y el contador de productos en el ítem Productos."
+    },
+    {
+      "id": "85lphi1d",
+      "file": "01-clasica-administrativa.html",
+      "selector": "body > div > nav > ul > li:nth-of-type(1) > a",
+      "excerpt": "Productos",
+      "comment": "debe haber un numero haciendo referencia a cuantos productos hay",
+      "createdAt": "2026-12-31T22:37:28.585Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:37:38.590Z",
+      "resolvedAt": "2026-12-31T22:39:28.093Z",
+      "resolution": "Quité el toggle Listado/Formulario, agregué barra de filtros (presentación y orden), pie con paginación (rango, filas por página, anterior/siguiente), botón para compactar la sidebar a íconos, y el contador de productos en el ítem Productos."
+    },
+    {
+      "id": "hliipezx",
+      "file": "01-clasica-administrativa.html",
+      "selector": "#product-rows > tr:nth-of-type(1) > td:nth-of-type(2)",
+      "excerpt": "Ibuprofeno 400 mg x 20 comprimidos",
+      "comment": "al clickearen el nombre de producto debe aparecer un modal donde muestre toda la informacion",
+      "createdAt": "2026-12-31T22:40:14.552Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:49:59.195Z",
+      "resolvedAt": "2026-12-31T22:51:24.805Z",
+      "resolution": "Agregué la columna Stock con marca \"Bajo\" y el modal de ficha al clickear el nombre del producto (datos, precio por caja, stock y stock por lote, con Editar/Cerrar/Escape)."
+    },
+    {
+      "id": "48ayb86a",
+      "file": "01-clasica-administrativa.html",
+      "selector": "body > div > main",
+      "excerpt": "Catálogo · Productos Productos Mostrando 9 de 9 Nuevo producto Buscar productos Filtrar por presentación Todas las presentaciones caja x6 caja x10 caja x12 caja x14 caja x20 caja x30 Ordenar productos Ordenar por código Ordenar por nombre Ordenar por precio Listado de productos del catálogo CÓDIGO P",
+      "comment": "la tabla de productos debe mostrar el sotck disponible",
+      "createdAt": "2026-12-31T22:40:55.997Z",
+      "status": "resolved",
+      "sentAt": "2026-12-31T22:49:59.195Z",
+      "resolvedAt": "2026-12-31T22:51:24.805Z",
+      "resolution": "Agregué la columna Stock con marca \"Bajo\" y el modal de ficha al clickear el nombre del producto (datos, precio por caja, stock y stock por lote, con Editar/Cerrar/Escape)."
+    }
+  ]
+}

@@ -1,0 +1,1322 @@
+<!doctype html>
+<!--
+  Dirección 03 — Oscura de mostrador (carbón azulado y menta)
+  Paleta:
+    --bg #0b1219 · --surface #101a24 · --surface-raised #142230 · --surface-alt #0d161f
+    --surface-header #0f1b26 · --surface-hover #15242f · --surface-selected #12302a
+    --sidebar #080f15 · --sidebar-border #182633 · --sidebar-hover #0f1b25
+    --sidebar-text #c7d6e4 · --sidebar-muted #90a5b8 · --sidebar-active-text #eafff6
+    --border #223344 · --border-strong #5f7d97 · --text #e8f1f8 · --text-muted #9db1c4
+    --accent #3ddc97 · --accent-strong #6ee7b7 · --accent-ink #04261a · --accent-soft #12302a
+    --danger #f87171 · --danger-strong #fca5a5 · --danger-soft #32191d · --danger-border #7a323b
+    --focus-ring #3ddc97 · --focus-halo rgba(61, 220, 151, 0.28) · --shadow-glow rgba(61, 220, 151, 0.35)
+  Tradeoff: descanso visual en turnos largos a costa de menor familiaridad y más cuidado con el contraste.
+-->
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Productos · Farmacia Rivadavia</title>
+  <style>
+    :root {
+      --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --bg: #0b1219;
+      --surface: #101a24;
+      --surface-raised: #142230;
+      --surface-alt: #0d161f;
+      --surface-header: #0f1b26;
+      --surface-hover: #15242f;
+      --surface-selected: #12302a;
+
+      --sidebar: #080f15;
+      --sidebar-border: #182633;
+      --sidebar-hover: #0f1b25;
+      --sidebar-text: #c7d6e4;
+      --sidebar-muted: #90a5b8;
+      --sidebar-active-text: #eafff6;
+
+      --border: #223344;
+      --border-strong: #5f7d97;
+      --text: #e8f1f8;
+      --text-muted: #9db1c4;
+
+      --accent: #3ddc97;
+      --accent-strong: #6ee7b7;
+      --accent-ink: #04261a;
+      --accent-soft: #12302a;
+
+      --danger: #f87171;
+      --danger-strong: #fca5a5;
+      --danger-soft: #32191d;
+      --danger-border: #7a323b;
+
+      --focus-ring: #3ddc97;
+      --focus-halo: rgba(61, 220, 151, 0.28);
+      --shadow-glow: rgba(61, 220, 151, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex: none;
+    }
+
+    .icon-sm {
+      width: 15px;
+      height: 15px;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px var(--focus-halo);
+    }
+
+    /* App shell */
+    .app {
+      display: grid;
+      grid-template-columns: 204px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 10px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--sidebar-border);
+      color: var(--sidebar-text);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 8px 16px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--sidebar-border);
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .brand-name {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--sidebar-active-text);
+    }
+
+    .brand-sub {
+      display: block;
+      font-size: 10.5px;
+      color: var(--sidebar-muted);
+    }
+
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-left: 2px solid transparent;
+      border-radius: 6px;
+      color: var(--sidebar-text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .nav-link:hover {
+      background: var(--sidebar-hover);
+      color: var(--sidebar-active-text);
+    }
+
+    .nav-link:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px var(--focus-halo);
+    }
+
+    .nav-link.is-active {
+      border-left-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-weight: 600;
+    }
+
+    .nav-link.is-planned {
+      color: var(--sidebar-muted);
+      cursor: default;
+    }
+
+    .nav-link.is-planned:hover {
+      background: transparent;
+      color: var(--sidebar-muted);
+    }
+
+    .nav-tag {
+      margin-left: auto;
+      padding: 1px 6px;
+      border: 1px solid var(--sidebar-border);
+      border-radius: 999px;
+      color: var(--sidebar-muted);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding: 12px 8px 0;
+      border-top: 1px solid var(--sidebar-border);
+      font-size: 11px;
+      color: var(--sidebar-muted);
+    }
+
+    .sidebar-foot strong {
+      display: block;
+      margin-bottom: 2px;
+      color: var(--sidebar-text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Main column */
+    .main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 50px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .topbar-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface-alt);
+    }
+
+    .toggle-btn {
+      padding: 5px 11px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .toggle-btn:hover {
+      color: var(--text);
+    }
+
+    .toggle-btn.is-active {
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+    }
+
+    /* Shared buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-strong);
+    }
+
+    .btn-secondary {
+      border-color: var(--border-strong);
+      background: transparent;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-raised);
+    }
+
+    /* List view */
+    .list-view {
+      padding: 18px 28px 26px;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .page-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .page-heading h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .count {
+      padding: 2px 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .search-field {
+      position: relative;
+      width: 320px;
+      max-width: 100%;
+    }
+
+    .search-field .icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-field input {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px 0 34px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .search-field input::placeholder {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    .search-field input:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+      border-color: var(--focus-ring);
+      box-shadow: 0 0 0 4px var(--focus-halo);
+    }
+
+    .toolbar-note {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .table-panel {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+
+    .products-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .products-table th,
+    .products-table td {
+      padding: 7px 14px;
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    .products-table th:first-child,
+    .products-table td:first-child {
+      width: 116px;
+      padding-left: 12px;
+      border-left: 2px solid transparent;
+    }
+
+    .products-table th:nth-child(3),
+    .products-table td:nth-child(3) {
+      width: 132px;
+    }
+
+    .products-table th:nth-child(4),
+    .products-table td:nth-child(4) {
+      width: 164px;
+    }
+
+    .products-table th:nth-child(5),
+    .products-table td:nth-child(5) {
+      width: 184px;
+      padding-right: 10px;
+    }
+
+    .products-table th {
+      padding-top: 9px;
+      padding-bottom: 9px;
+      background: var(--surface-header);
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .th-note {
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      color: var(--text-muted);
+    }
+
+    .products-table td {
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+
+    .products-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .products-table .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .product-row:hover {
+      background: var(--surface-hover);
+    }
+
+    .product-row.is-selected {
+      background: var(--surface-selected);
+    }
+
+    .product-row.is-selected td:first-child {
+      border-left-color: var(--accent);
+    }
+
+    .product-row.is-selected:hover {
+      background: var(--surface-selected);
+    }
+
+    .cell-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .product-row.is-selected .cell-code {
+      color: var(--text);
+    }
+
+    .cell-product {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .cell-price {
+      font-weight: 600;
+    }
+
+    .cell-pack {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    /* Discreet text/icon actions, aligned to the far right */
+    .row-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+
+    .btn-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .btn-row:hover {
+      background: var(--surface-raised);
+      color: var(--text);
+    }
+
+    .btn-row-delete {
+      color: var(--danger);
+    }
+
+    .btn-row-delete:hover {
+      background: var(--danger-soft);
+      color: var(--danger-strong);
+    }
+
+    /* Glowing focus ring; the first row shows it on its Editar button */
+    .btn-row:focus-visible,
+    .demo-focus {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+      color: var(--accent-strong);
+      box-shadow: 0 0 0 4px var(--focus-halo), 0 0 12px var(--shadow-glow);
+    }
+
+    .btn-row-delete:focus-visible {
+      color: var(--danger-strong);
+    }
+
+    .empty-cell {
+      padding: 26px 14px !important;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .empty-state p {
+      margin: 0;
+      font-size: 12.5px;
+    }
+
+    .empty-state strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .table-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .list-hint {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .list-hint strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .foot-note {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Form view */
+    .form-view {
+      padding: 18px 28px 36px;
+    }
+
+    .form-inner {
+      max-width: 620px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .back-link:hover {
+      color: var(--accent-strong);
+    }
+
+    .back-link:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+      border-radius: 4px;
+      box-shadow: 0 0 0 4px var(--focus-halo);
+    }
+
+    .form-header h1 {
+      margin: 0 0 4px;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .form-sub {
+      margin: 0 0 16px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .form-panel {
+      padding: 20px 22px 22px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-raised);
+    }
+
+    .product-form {
+      display: grid;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sidebar-text);
+    }
+
+    .field input {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .field input::placeholder {
+      color: var(--text-muted);
+      opacity: 1;
+    }
+
+    .field input:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+      border-color: var(--focus-ring);
+      box-shadow: 0 0 0 4px var(--focus-halo);
+    }
+
+    .field input[readonly] {
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .field.has-error input {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .field.has-error input:focus-visible {
+      outline-color: var(--danger);
+      border-color: var(--danger);
+      box-shadow: 0 0 0 4px var(--danger-border);
+    }
+
+    .field-help {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .field-error {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+      color: var(--danger);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Icon sprite -->
+  <svg hidden aria-hidden="true" focusable="false">
+    <symbol id="icon-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m7.5 4.27 9 5.15"/>
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+      <path d="m3.3 7 8.7 5 8.7-5"/>
+      <path d="M12 22V12"/>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14"/>
+      <path d="M12 5v14"/>
+    </symbol>
+    <symbol id="icon-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>
+      <path d="m15 5 4 4"/>
+    </symbol>
+    <symbol id="icon-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6h18"/>
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+      <line x1="10" x2="10" y1="11" y2="17"/>
+      <line x1="14" x2="14" y1="11" y2="17"/>
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 6 6 18"/>
+      <path d="m6 6 12 12"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 6 9 17l-5-5"/>
+    </symbol>
+    <symbol id="icon-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 19-7-7 7-7"/>
+      <path d="M19 12H5"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/>
+      <path d="m21 21-4.3-4.3"/>
+    </symbol>
+    <symbol id="icon-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
+      <path d="M12 9v4"/>
+      <path d="M12 17h.01"/>
+    </symbol>
+    <symbol id="icon-pill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/>
+      <path d="m8.5 8.5 7 7"/>
+    </symbol>
+    <symbol id="icon-shopping-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="8" cy="21" r="1"/>
+      <circle cx="19" cy="21" r="1"/>
+      <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+    </symbol>
+    <symbol id="icon-truck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>
+      <path d="M15 18H9"/>
+      <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
+      <circle cx="17" cy="18" r="2"/>
+      <circle cx="7" cy="18" r="2"/>
+    </symbol>
+    <symbol id="icon-layout-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="7" height="9" x="3" y="3" rx="1"/>
+      <rect width="7" height="5" x="14" y="3" rx="1"/>
+      <rect width="7" height="9" x="14" y="12" rx="1"/>
+      <rect width="7" height="5" x="3" y="16" rx="1"/>
+    </symbol>
+  </svg>
+
+  <div class="app">
+    <nav class="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon" aria-hidden="true"><use href="#icon-pill"></use></svg>
+        </span>
+        <span>
+          <span class="brand-name">Farmacia Rivadavia</span>
+          <span class="brand-sub">Administración</span>
+        </span>
+      </div>
+
+      <ul class="nav-list">
+        <li>
+          <a href="#view-list" class="nav-link is-active" aria-current="page" data-go="list">
+            <svg class="icon" aria-hidden="true"><use href="#icon-package"></use></svg>
+            Productos
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-link is-planned" aria-disabled="true" tabindex="-1">
+            <svg class="icon" aria-hidden="true"><use href="#icon-shopping-cart"></use></svg>
+            Ventas
+            <span class="nav-tag">Pronto</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-link is-planned" aria-disabled="true" tabindex="-1">
+            <svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg>
+            Compras
+            <span class="nav-tag">Pronto</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="sidebar-foot">
+        <strong>Mostrador 1</strong>
+        Turno mañana · Administración
+      </div>
+    </nav>
+
+    <main class="main">
+      <div class="topbar">
+        <p class="topbar-note">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-layout-dashboard"></use></svg>
+          Catálogo · Productos
+        </p>
+        <div class="view-toggle" role="group" aria-label="Cambiar de vista">
+          <button type="button" class="toggle-btn is-active" id="toggle-list" aria-pressed="true">Listado</button>
+          <button type="button" class="toggle-btn" id="toggle-form" aria-pressed="false">Formulario</button>
+        </div>
+      </div>
+
+      <!-- View: product list (default) -->
+      <section id="view-list" class="view list-view" aria-labelledby="list-title">
+        <header class="page-header">
+          <div class="page-heading">
+            <h1 id="list-title">Productos</h1>
+            <span class="count" id="product-count" aria-live="polite">9 productos</span>
+          </div>
+          <button type="button" class="btn btn-primary" id="new-product">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            Nuevo producto
+          </button>
+        </header>
+
+        <div class="toolbar">
+          <div class="search-field">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <label class="sr-only" for="search">Buscar productos</label>
+            <input type="search" id="search" placeholder="Buscar por nombre o código…" autocomplete="off" spellcheck="false">
+          </div>
+          <p class="toolbar-note">Filtro por nombre o código · orden estable</p>
+        </div>
+
+        <div class="table-panel">
+          <table class="products-table">
+            <caption class="sr-only">Listado de productos del catálogo</caption>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Producto</th>
+                <th scope="col" class="num">Precio unitario</th>
+                <th scope="col">Presentación <span class="th-note">(caja xN)</span></th>
+                <th scope="col" class="num">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="product-rows">
+              <tr class="product-row is-selected" data-code="FAR-00412" data-name="Ibuprofeno 400 mg x 20 comprimidos" data-price="2.599,00" data-units="20">
+                <td class="cell-code">FAR-00412</td>
+                <td class="cell-product">Ibuprofeno 400 mg x 20 comprimidos</td>
+                <td class="num cell-price">$ 2.599,00</td>
+                <td class="cell-pack">caja x20</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit demo-focus">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Ibuprofeno 400 mg x 20 comprimidos">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00413" data-name="Paracetamol 500 mg x 20 comprimidos" data-price="1.899,00" data-units="20">
+                <td class="cell-code">FAR-00413</td>
+                <td class="cell-product">Paracetamol 500 mg x 20 comprimidos</td>
+                <td class="num cell-price">$ 1.899,00</td>
+                <td class="cell-pack">caja x20</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Paracetamol 500 mg x 20 comprimidos">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00414" data-name="Amoxicilina 875 mg x 14 comprimidos" data-price="6.480,00" data-units="14">
+                <td class="cell-code">FAR-00414</td>
+                <td class="cell-product">Amoxicilina 875 mg x 14 comprimidos</td>
+                <td class="num cell-price">$ 6.480,00</td>
+                <td class="cell-pack">caja x14</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Amoxicilina 875 mg x 14 comprimidos">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00415" data-name="Alcohol en gel 500 ml" data-price="3.250,00" data-units="12">
+                <td class="cell-code">FAR-00415</td>
+                <td class="cell-product">Alcohol en gel 500 ml</td>
+                <td class="num cell-price">$ 3.250,00</td>
+                <td class="cell-pack">caja x12</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Alcohol en gel 500 ml">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00416" data-name="Loratadina 10 mg x 10 comprimidos" data-price="2.150,00" data-units="10">
+                <td class="cell-code">FAR-00416</td>
+                <td class="cell-product">Loratadina 10 mg x 10 comprimidos</td>
+                <td class="num cell-price">$ 2.150,00</td>
+                <td class="cell-pack">caja x10</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Loratadina 10 mg x 10 comprimidos">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00417" data-name="Clonazepam 2 mg x 30 comprimidos" data-price="4.890,00" data-units="30">
+                <td class="cell-code">FAR-00417</td>
+                <td class="cell-product">Clonazepam 2 mg x 30 comprimidos</td>
+                <td class="num cell-price">$ 4.890,00</td>
+                <td class="cell-pack">caja x30</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Clonazepam 2 mg x 30 comprimidos">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00418" data-name="Suero fisiológico 500 ml" data-price="2.780,00" data-units="12">
+                <td class="cell-code">FAR-00418</td>
+                <td class="cell-product">Suero fisiológico 500 ml</td>
+                <td class="num cell-price">$ 2.780,00</td>
+                <td class="cell-pack">caja x12</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Suero fisiológico 500 ml">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00419" data-name="Vitamina C 1 g x 30 comprimidos efervescentes" data-price="3.690,00" data-units="30">
+                <td class="cell-code">FAR-00419</td>
+                <td class="cell-product">Vitamina C 1 g x 30 comprimidos efervescentes</td>
+                <td class="num cell-price">$ 3.690,00</td>
+                <td class="cell-pack">caja x30</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Vitamina C 1 g x 30 comprimidos efervescentes">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="product-row" data-code="FAR-00420" data-name="Protector solar FPS 50 x 200 ml" data-price="12.499,00" data-units="6">
+                <td class="cell-code">FAR-00420</td>
+                <td class="cell-product">Protector solar FPS 50 x 200 ml</td>
+                <td class="num cell-price">$ 12.499,00</td>
+                <td class="cell-pack">caja x6</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn-row btn-row-edit">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-pencil"></use></svg>
+                      Editar
+                    </button>
+                    <button type="button" class="btn-row btn-row-delete" aria-label="Eliminar Protector solar FPS 50 x 200 ml">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash-2"></use></svg>
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr id="empty-row" hidden>
+                <td colspan="5" class="empty-cell">
+                  <div class="empty-state">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+                    <p><strong>No encontramos productos</strong> para «<span id="empty-query"></span>». Probá con otro nombre o código.</p>
+                    <button type="button" class="btn btn-secondary" id="clear-filter">
+                      <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
+                      Quitar filtro
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="table-foot">
+            <p class="list-hint">Si la búsqueda no encuentra coincidencias, la tabla muestra un aviso con el botón <strong>Quitar filtro</strong>.</p>
+            <p class="foot-note">Catálogo vigente · Farmacia Rivadavia</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: product form -->
+      <section id="view-form" class="view form-view" hidden aria-labelledby="form-title">
+        <div class="form-inner">
+          <a href="#view-list" class="back-link" data-go="list">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+            Productos
+          </a>
+
+          <header class="form-header">
+            <h1 id="form-title">Nuevo producto</h1>
+            <p class="form-sub">Completá los datos del producto. El código y el precio se usan en ventas y compras.</p>
+          </header>
+
+          <div class="form-panel">
+            <form class="product-form" id="product-form" novalidate>
+              <div class="field">
+                <label for="codigo">Código</label>
+                <input type="text" id="codigo" name="codigo" placeholder="FAR-00413" autocomplete="off" spellcheck="false" aria-describedby="codigo-help">
+                <p class="field-help" id="codigo-help">No se puede cambiar una vez guardado.</p>
+              </div>
+
+              <div class="field has-error" id="nombre-field">
+                <label for="nombre">Nombre</label>
+                <input type="text" id="nombre" name="nombre" value="" aria-invalid="true" aria-describedby="nombre-error nombre-help">
+                <p class="field-error" id="nombre-error">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-alert-triangle"></use></svg>
+                  El nombre es obligatorio.
+                </p>
+                <p class="field-help" id="nombre-help">Tal como figura en la caja: principio activo, dosis y presentación.</p>
+              </div>
+
+              <div class="field-grid">
+                <div class="field">
+                  <label for="precio">Precio por unidad ($)</label>
+                  <input type="text" id="precio" name="precio" value="2.599,00" inputmode="decimal" autocomplete="off" aria-describedby="precio-help">
+                  <p class="field-help" id="precio-help">IVA incluido.</p>
+                </div>
+                <div class="field">
+                  <label for="unidades">Unidades por caja</label>
+                  <input type="text" id="unidades" name="unidades" value="20" inputmode="numeric" autocomplete="off" aria-describedby="unidades-help">
+                  <p class="field-help" id="unidades-help">Se muestra como «caja xN».</p>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                  <svg class="icon icon-sm" aria-hidden="true"><use href="#icon-check"></use></svg>
+                  Guardar
+                </button>
+                <button type="button" class="btn btn-secondary" data-go="list">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var listView = document.getElementById('view-list');
+      var formView = document.getElementById('view-form');
+      var toggleList = document.getElementById('toggle-list');
+      var toggleForm = document.getElementById('toggle-form');
+      var form = document.getElementById('product-form');
+      var formTitle = document.getElementById('form-title');
+      var codigo = document.getElementById('codigo');
+      var codigoHelp = document.getElementById('codigo-help');
+      var nombre = document.getElementById('nombre');
+      var nombreField = document.getElementById('nombre-field');
+      var nombreError = document.getElementById('nombre-error');
+      var precio = document.getElementById('precio');
+      var unidades = document.getElementById('unidades');
+      var search = document.getElementById('search');
+      var count = document.getElementById('product-count');
+      var emptyRow = document.getElementById('empty-row');
+      var emptyQuery = document.getElementById('empty-query');
+      var clearFilter = document.getElementById('clear-filter');
+      var rows = Array.prototype.slice.call(document.querySelectorAll('.product-row'));
+      var total = rows.length;
+
+      function setToggle(isList) {
+        toggleList.classList.toggle('is-active', isList);
+        toggleForm.classList.toggle('is-active', !isList);
+        toggleList.setAttribute('aria-pressed', String(isList));
+        toggleForm.setAttribute('aria-pressed', String(!isList));
+      }
+
+      function setNombreError(show) {
+        nombre.setAttribute('aria-invalid', show ? 'true' : 'false');
+        nombreError.hidden = !show;
+        nombreField.classList.toggle('has-error', show);
+      }
+
+      function showList() {
+        formView.hidden = true;
+        listView.hidden = false;
+        setToggle(true);
+      }
+
+      function showForm(mode, data) {
+        listView.hidden = true;
+        formView.hidden = false;
+        setToggle(false);
+        if (mode === 'edit' && data) {
+          formTitle.textContent = 'Editar producto';
+          codigo.value = data.code;
+          codigo.readOnly = true;
+          codigoHelp.textContent = 'No se puede cambiar una vez guardado.';
+          nombre.value = data.name;
+          precio.value = data.price;
+          unidades.value = data.units;
+          setNombreError(false);
+        } else {
+          formTitle.textContent = 'Nuevo producto';
+          codigo.value = '';
+          codigo.readOnly = false;
+          codigoHelp.textContent = 'Código interno único (por ejemplo FAR-00413). No se puede cambiar una vez guardado.';
+          nombre.value = '';
+          precio.value = '2.599,00';
+          unidades.value = '20';
+          setNombreError(true);
+        }
+      }
+
+      function filterRows() {
+        var query = (search.value || '').trim().toLowerCase();
+        var visible = 0;
+        rows.forEach(function (row) {
+          var haystack = (row.getAttribute('data-code') + ' ' + row.getAttribute('data-name')).toLowerCase();
+          var match = query === '' || haystack.indexOf(query) !== -1;
+          row.hidden = !match;
+          if (match) {
+            visible += 1;
+          }
+        });
+        emptyRow.hidden = visible !== 0;
+        emptyQuery.textContent = query;
+        count.textContent = visible === 1 ? '1 producto' : visible + ' productos';
+      }
+
+      toggleList.addEventListener('click', showList);
+      toggleForm.addEventListener('click', function () {
+        showForm('new');
+      });
+
+      document.querySelectorAll('[data-go="list"]').forEach(function (el) {
+        el.addEventListener('click', function (event) {
+          event.preventDefault();
+          showList();
+        });
+      });
+
+      document.getElementById('new-product').addEventListener('click', function () {
+        showForm('new');
+      });
+
+      rows.forEach(function (row) {
+        var editButton = row.querySelector('.btn-row-edit');
+        editButton.addEventListener('click', function () {
+          showForm('edit', {
+            code: row.getAttribute('data-code'),
+            name: row.getAttribute('data-name'),
+            price: row.getAttribute('data-price'),
+            units: row.getAttribute('data-units')
+          });
+        });
+      });
+
+      search.addEventListener('input', filterRows);
+      clearFilter.addEventListener('click', function () {
+        search.value = '';
+        filterRows();
+        search.focus();
+      });
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (nombre.value.trim() === '') {
+          setNombreError(true);
+          nombre.focus();
+          return;
+        }
+        setNombreError(false);
+        showList();
+      });
+    })();
+  </script>
+</body>
+</html>

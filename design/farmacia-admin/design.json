@@ -1,0 +1,27 @@
+{
+  "title": "Productos · dashboard de farmacia",
+  "brief": "Listado y formulario de productos para un dashboard administrativo de farmacia: botón Nuevo producto, tabla con acciones Editar y Eliminar, paleta e iconos.",
+  "artboards": [
+    {
+      "file": "01-clasica-administrativa.html",
+      "title": "Clásica administrativa",
+      "tradeoff": "Densidad y eficiencia para uso repetido a costa de menos calidez y aire visual.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-clinica-luminosa.html",
+      "title": "Clínica luminosa",
+      "tradeoff": "Legibilidad y calma visual a costa de menos densidad por pantalla.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-oscura-mostrador.html",
+      "title": "Oscura de mostrador",
+      "tradeoff": "Descanso visual en turnos largos a costa de menor familiaridad y más cuidado con el contraste.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
