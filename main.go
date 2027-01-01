@@ -22,22 +22,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	products, err := store.Products()
+	data, err := loadCatalog(store)
 	if err != nil {
 		store.Close()
 		log.Fatal(err)
 	}
-	lots, err := store.Lots()
-	if err != nil {
-		store.Close()
-		log.Fatal(err)
-	}
-	prices, err := store.Prices()
-	if err != nil {
-		store.Close()
-		log.Fatal(err)
-	}
-	model := newProductsModel(store, products, lots, prices)
+	model := newProductsModel(store, data)
 	shell := newAppShell()
 
 	app := application.New(application.Options{

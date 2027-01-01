@@ -2,21 +2,35 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"farmacia-go/internal/farmacia"
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
 )
 
-// productRow is one product with its current price, stock and real lots,
-// ready for the list and the detail dialog.
+// catalogData is the loaded catalogue: products, their lots, price history,
+// branches and laboratories.
+type catalogData struct {
+	Products     []farmacia.Product
+	Lots         []farmacia.Lot
+	Prices       []farmacia.Price
+	Branches     []farmacia.Branch
+	Laboratories []farmacia.Laboratory
+}
+
+// productRow is one product with its current price, branch stock, real lots
+// and display names, ready for the list and the detail dialog.
 type productRow struct {
-	Product    farmacia.Product
-	PriceCents int64
-	Stock      int
-	Lots       []farmacia.Lot
+	Product        farmacia.Product
+	PriceCents     int64
+	Stock          int
+	Lots           []farmacia.Lot
+	LaboratoryName string
+	BranchName     string
 }
 
 // catalogFilters is the filter, sort and paging state of the product list.
@@ -39,12 +53,15 @@ type catalogResult struct {
 	Last      int
 }
 
-// buildProductRows joins products with their lots and price history. Stock
-// counts only active lots that are not expired today; every real lot stays for
-// the detail.
-func buildProductRows(products []farmacia.Product, lots []farmacia.Lot, prices []farmacia.Price, now time.Time) []productRow {
+// buildProductRows joins products with the selected branch's lots and their
+// price history. Stock counts only active lots that are not expired today;
+// every lot of that branch stays for the detail.
+func buildProductRows(products []farmacia.Product, lots []farmacia.Lot, prices []farmacia.Price, now time.Time, branchID int64) []productRow {
 	lotsByProduct := make(map[int64][]farmacia.Lot, len(products))
 	for _, lot := range lots {
+		if lot.BranchID != branchID {
+			continue
+		}
 		lotsByProduct[lot.ProductID] = append(lotsByProduct[lot.ProductID], lot)
 	}
 	pricesByProduct := make(map[int64][]farmacia.Price, len(products))
@@ -55,6 +72,15 @@ func buildProductRows(products []farmacia.Product, lots []farmacia.Lot, prices [
 	rows := make([]productRow, 0, len(products))
 	for _, product := range products {
 		productLots := slices.Clone(lotsByProduct[product.ID])
+		slices.SortFunc(productLots, func(a, b farmacia.Lot) int {
+			if c := calendarDay(a.ExpiresOn).Compare(calendarDay(b.ExpiresOn)); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.BatchNumber, b.BatchNumber); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.ID, b.ID)
+		})
 		stock := 0
 		for _, lot := range productLots {
 			if (lot.Status == "" || lot.Status == farmacia.LotActive) && !lot.Expired(now) {
@@ -79,7 +105,12 @@ func filterCatalog(rows []productRow, f catalogFilters) catalogResult {
 	matches := make([]productRow, 0, len(rows))
 	for _, row := range rows {
 		if query != "" {
-			haystack := strings.ToLower(row.Product.Code + " " + row.Product.Name)
+			haystack := strings.ToLower(strings.Join([]string{
+				row.Product.Code,
+				row.Product.Name,
+				row.Product.GenericName,
+				row.LaboratoryName,
+			}, " "))
 			if !strings.Contains(haystack, query) {
 				continue
 			}
@@ -143,6 +174,60 @@ func sortRows(rows []productRow, by string) {
 	})
 }
 
+// dispenseCategoryLabel is the Bolivian Spanish name shown for a dispense
+// category, following Ley 1737 and D.S. 25235.
+func dispenseCategoryLabel(category farmacia.DispenseCategory) string {
+	switch category {
+	case farmacia.DispenseOTC:
+		return "venta libre"
+	case farmacia.DispenseReceta:
+		return "receta médica"
+	case farmacia.DispenseArchivada:
+		return "receta archivada (psicotrópico)"
+	case farmacia.DispenseValorada:
+		return "receta valorada (estupefaciente)"
+	case farmacia.DispenseRestringido:
+		return "uso restringido"
+	default:
+		return string(category)
+	}
+}
+
+// dispenseCategoryOptions lists every valid category for the form selector.
+func dispenseCategoryOptions() []fluidui.SelectOption {
+	categories := []farmacia.DispenseCategory{
+		farmacia.DispenseOTC,
+		farmacia.DispenseReceta,
+		farmacia.DispenseArchivada,
+		farmacia.DispenseValorada,
+		farmacia.DispenseRestringido,
+	}
+	options := make([]fluidui.SelectOption, 0, len(categories))
+	for _, category := range categories {
+		options = append(options, fluidui.SelectOption{
+			Value: string(category),
+			Label: dispenseCategoryLabel(category),
+		})
+	}
+	return options
+}
+
+// lotStatusLabel is the Spanish name shown for a lot's status.
+func lotStatusLabel(status farmacia.LotStatus) string {
+	switch status {
+	case farmacia.LotActive, "":
+		return "Activo"
+	case farmacia.LotQuarantine:
+		return "Cuarentena"
+	case farmacia.LotExpired:
+		return "Vencido"
+	case farmacia.LotWrittenOff:
+		return "Dado de baja"
+	default:
+		return string(status)
+	}
+}
+
 // formatPesos renders cents for display, with thousands dots and two decimals,
 // for example 259900 -> "$ 2.599,00".
 func formatPesos(cents int64) string {
@@ -190,14 +275,44 @@ func stockSummary(stock, pack int) string {
 	}
 }
 
-// isLowStock reports whether fewer units than a whole box are left.
-func isLowStock(stock, pack int) bool {
-	return stock < pack
+// isLowStock reports whether stock is at or below the product's minimum.
+func isLowStock(stock, minStock int) bool {
+	return stock <= minStock
 }
 
-// lotExpiryLabel shows an expiry month and year, for example "03/2027".
+// lotExpiryLabel shows an expiry date, for example "15/03/2027".
 func lotExpiryLabel(expires time.Time) string {
-	return expires.Format("01/2006")
+	if expires.IsZero() {
+		return "—"
+	}
+	return expires.Format("02/01/2006")
+}
+
+// lotDaysToExpiryLabel tells how many calendar days remain before a lot
+// expires, or how long ago it expired.
+func lotDaysToExpiryLabel(expires, now time.Time) string {
+	if expires.IsZero() {
+		return ""
+	}
+	days := int(calendarDay(expires).Sub(calendarDay(now)).Hours() / 24)
+	switch {
+	case days < -1:
+		return fmt.Sprintf("Vencido hace %d días", -days)
+	case days == -1:
+		return "Venció ayer"
+	case days == 0:
+		return "Vence hoy"
+	case days == 1:
+		return "Vence mañana"
+	default:
+		return fmt.Sprintf("Vence en %d días", days)
+	}
+}
+
+// calendarDay drops the clock time and timezone, keeping the calendar date.
+func calendarDay(t time.Time) time.Time {
+	year, month, day := t.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
 // packSizes returns the presentation choices: the usual box sizes plus any
@@ -215,4 +330,40 @@ func packSizes(products []farmacia.Product) []int {
 	}
 	slices.Sort(sizes)
 	return sizes
+}
+
+// laboratoryNames indexes laboratories by id for display and form editing.
+func laboratoryNames(laboratories []farmacia.Laboratory) map[int64]string {
+	names := make(map[int64]string, len(laboratories))
+	for _, lab := range laboratories {
+		names[lab.ID] = lab.Name
+	}
+	return names
+}
+
+// branchNames indexes branches by id for display.
+func branchNames(branches []farmacia.Branch) map[int64]string {
+	names := make(map[int64]string, len(branches))
+	for _, branch := range branches {
+		names[branch.ID] = branch.Name
+	}
+	return names
+}
+
+// packagingLabel joins form, strength and pack into one compact list cell.
+func packagingLabel(product farmacia.Product) string {
+	parts := make([]string, 0, 3)
+	if form := strings.TrimSpace(product.Form); form != "" {
+		parts = append(parts, form)
+	}
+	if strength := strings.TrimSpace(product.Strength); strength != "" {
+		parts = append(parts, strength)
+	}
+	if product.PackSize > 0 {
+		parts = append(parts, fmt.Sprintf("x%d", product.PackSize))
+	}
+	if len(parts) == 0 {
+		return "—"
+	}
+	return strings.Join(parts, " · ")
 }

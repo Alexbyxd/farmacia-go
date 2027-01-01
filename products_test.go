@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"image/color"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -130,42 +131,123 @@ func TestStockSummary(t *testing.T) {
 
 func TestIsLowStock(t *testing.T) {
 	if !isLowStock(8, 10) {
-		t.Error("8 units of a 10-unit box should be low stock")
+		t.Error("8 units with a minimum of 10 should be low stock")
 	}
-	if isLowStock(30, 30) {
-		t.Error("30 units of a 30-unit box is not low stock")
+	if !isLowStock(10, 10) {
+		t.Error("stock at the minimum should be low stock")
 	}
-	if isLowStock(260, 20) {
-		t.Error("260 units of a 20-unit box is not low stock")
+	if isLowStock(30, 20) {
+		t.Error("30 units with a minimum of 20 is not low stock")
 	}
 }
 
-func TestBuildProductRowsUsesAvailableStockAndCurrentPrice(t *testing.T) {
+func TestDispenseCategoryLabel(t *testing.T) {
+	tests := []struct {
+		category farmacia.DispenseCategory
+		want     string
+	}{
+		{farmacia.DispenseOTC, "venta libre"},
+		{farmacia.DispenseReceta, "receta médica"},
+		{farmacia.DispenseArchivada, "receta archivada (psicotrópico)"},
+		{farmacia.DispenseValorada, "receta valorada (estupefaciente)"},
+		{farmacia.DispenseRestringido, "uso restringido"},
+	}
+	for _, tt := range tests {
+		if got := dispenseCategoryLabel(tt.category); got != tt.want {
+			t.Errorf("dispenseCategoryLabel(%q) = %q, want %q", tt.category, got, tt.want)
+		}
+	}
+}
+
+func TestLotStatusLabel(t *testing.T) {
+	tests := []struct {
+		status farmacia.LotStatus
+		want   string
+	}{
+		{farmacia.LotActive, "Activo"},
+		{farmacia.LotQuarantine, "Cuarentena"},
+		{farmacia.LotExpired, "Vencido"},
+		{farmacia.LotWrittenOff, "Dado de baja"},
+	}
+	for _, tt := range tests {
+		if got := lotStatusLabel(tt.status); got != tt.want {
+			t.Errorf("lotStatusLabel(%q) = %q, want %q", tt.status, got, tt.want)
+		}
+	}
+}
+
+func TestLotExpiryAndDaysLabels(t *testing.T) {
+	expires := time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)
+	if got := lotExpiryLabel(expires); got != "15/03/2027" {
+		t.Errorf("lotExpiryLabel = %q, want %q", got, "15/03/2027")
+	}
+	now := time.Date(2027, 3, 1, 23, 59, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		expires time.Time
+		want    string
+	}{
+		{name: "future", expires: time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC), want: "Vence en 14 días"},
+		{name: "tomorrow", expires: time.Date(2027, 3, 2, 0, 0, 0, 0, time.UTC), want: "Vence mañana"},
+		{name: "today", expires: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), want: "Vence hoy"},
+		{name: "yesterday", expires: time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC), want: "Venció ayer"},
+		{name: "past", expires: time.Date(2027, 2, 25, 0, 0, 0, 0, time.UTC), want: "Vencido hace 4 días"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := lotDaysToExpiryLabel(tt.expires, now); got != tt.want {
+				t.Errorf("lotDaysToExpiryLabel = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNextPriceValidFrom(t *testing.T) {
+	now := time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)
+	if got := nextPriceValidFrom(now, nil); !got.Equal(now) {
+		t.Errorf("without history = %v, want %v", got, now)
+	}
+	past := []farmacia.Price{{ID: 1, ValidFrom: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)}}
+	if got := nextPriceValidFrom(now, past); !got.Equal(now) {
+		t.Errorf("with older price = %v, want %v", got, now)
+	}
+	future := time.Date(2027, 3, 1, 11, 0, 0, 0, time.UTC)
+	rows := []farmacia.Price{{ID: 1, ValidFrom: future}}
+	if got := nextPriceValidFrom(now, rows); !got.Equal(future.Add(time.Nanosecond)) {
+		t.Errorf("with future price = %v, want %v", got, future.Add(time.Nanosecond))
+	}
+}
+
+func TestBuildProductRowsUsesSelectedBranchLotsAndCurrentPrice(t *testing.T) {
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	products := []farmacia.Product{
-		{ID: 1, Code: "FAR-1", Name: "Ibuprofeno", PackSize: 20, DispenseCategory: farmacia.DispenseOTC, IsActive: true},
-		{ID: 2, Code: "FAR-2", Name: "Loratadina", PackSize: 10, DispenseCategory: farmacia.DispenseOTC, IsActive: true},
+		{ID: 1, Code: "FAR-1", Name: "Ibuprofeno", GenericName: "Ibuprofeno", PackSize: 20, DispenseCategory: farmacia.DispenseOTC, IsActive: true},
+		{ID: 2, Code: "FAR-2", Name: "Loratadina", GenericName: "Loratadina", PackSize: 10, DispenseCategory: farmacia.DispenseOTC, IsActive: true},
 	}
 	lots := []farmacia.Lot{
 		{ID: 1, ProductID: 1, BranchID: 1, BatchNumber: "L-1", ExpiresOn: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), QuantityOnHand: 120, Status: farmacia.LotActive},
 		{ID: 2, ProductID: 1, BranchID: 1, BatchNumber: "L-2", ExpiresOn: time.Date(2027, 8, 1, 0, 0, 0, 0, time.UTC), QuantityOnHand: 140, Status: farmacia.LotActive},
 		{ID: 3, ProductID: 1, BranchID: 1, BatchNumber: "L-OLD", ExpiresOn: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), QuantityOnHand: 50, Status: farmacia.LotActive},
 		{ID: 4, ProductID: 2, BranchID: 1, BatchNumber: "L-3", ExpiresOn: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), QuantityOnHand: 8, Status: farmacia.LotActive},
+		{ID: 5, ProductID: 1, BranchID: 2, BatchNumber: "L-B2", ExpiresOn: time.Date(2027, 5, 1, 0, 0, 0, 0, time.UTC), QuantityOnHand: 500, Status: farmacia.LotActive},
 	}
 	prices := []farmacia.Price{
 		{ID: 1, ProductID: 1, PriceCents: 259900, ValidFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: 2, ProductID: 1, PriceCents: 270000, ValidFrom: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: 3, ProductID: 2, PriceCents: 215000, ValidFrom: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)},
 	}
-	rows := buildProductRows(products, lots, prices, now)
+	rows := buildProductRows(products, lots, prices, now, 1)
 	if len(rows) != 2 {
 		t.Fatalf("got %d rows, want 2", len(rows))
 	}
 	if rows[0].Stock != 260 {
-		t.Errorf("available stock = %d, want 260 (expired lot excluded)", rows[0].Stock)
+		t.Errorf("available stock in branch 1 = %d, want 260 (expired and other branch excluded)", rows[0].Stock)
 	}
 	if len(rows[0].Lots) != 3 {
-		t.Errorf("lots = %d, want 3 real lots in the detail", len(rows[0].Lots))
+		t.Errorf("lots = %d, want the 3 real lots of branch 1", len(rows[0].Lots))
+	}
+	if rows[0].Lots[0].ID != 3 {
+		t.Errorf("first lot = %d, want the earliest expiry (lot 3)", rows[0].Lots[0].ID)
 	}
 	if rows[0].PriceCents != 270000 {
 		t.Errorf("current price = %d, want 270000", rows[0].PriceCents)
@@ -176,11 +258,56 @@ func TestBuildProductRowsUsesAvailableStockAndCurrentPrice(t *testing.T) {
 	if rows[1].PriceCents != 215000 {
 		t.Errorf("second current price = %d, want 215000", rows[1].PriceCents)
 	}
+
+	branch2 := buildProductRows(products, lots, prices, now, 2)
+	if branch2[0].Stock != 500 || len(branch2[0].Lots) != 1 {
+		t.Errorf("branch 2 product 1 = stock %d, lots %d; want 500, 1", branch2[0].Stock, len(branch2[0].Lots))
+	}
+	if branch2[1].Stock != 0 || len(branch2[1].Lots) != 0 {
+		t.Errorf("branch 2 product 2 = stock %d, lots %d; want 0, 0", branch2[1].Stock, len(branch2[1].Lots))
+	}
+}
+
+func TestProductsModelBranchSelectorDrivesStockAndLots(t *testing.T) {
+	data := catalogData{
+		Products: []farmacia.Product{
+			{ID: 1, Code: "FAR-1", Name: "Ibuprofeno", GenericName: "Ibuprofeno", PackSize: 20, DispenseCategory: farmacia.DispenseOTC},
+		},
+		Lots: []farmacia.Lot{
+			{ID: 1, ProductID: 1, BranchID: 10, BatchNumber: "B1", ExpiresOn: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), QuantityOnHand: 10, Status: farmacia.LotActive},
+			{ID: 2, ProductID: 1, BranchID: 20, BatchNumber: "B2", ExpiresOn: time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC), QuantityOnHand: 40, Status: farmacia.LotActive},
+		},
+		Prices: []farmacia.Price{{ID: 1, ProductID: 1, PriceCents: 259900, ValidFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}},
+		Branches: []farmacia.Branch{
+			{ID: 10, Code: "CASA", Name: "Casa central", IsActive: true},
+			{ID: 20, Code: "SOPO", Name: "Sucursal Sopocachi", IsActive: true},
+		},
+		Laboratories: []farmacia.Laboratory{{ID: 1, Name: "Genfar"}},
+	}
+	model := newProductsModel(nil, data)
+	if got := model.branch.Get(); got != "10" {
+		t.Fatalf("initial branch = %q, want %q", got, "10")
+	}
+	rows := model.rows.Get()
+	if len(rows) != 1 || rows[0].Stock != 10 || len(rows[0].Lots) != 1 || rows[0].Lots[0].BatchNumber != "B1" {
+		t.Fatalf("branch 10 rows = %+v", rows)
+	}
+	if rows[0].BranchName != "Casa central" {
+		t.Errorf("branch name = %q, want Casa central", rows[0].BranchName)
+	}
+	model.branch.Set("20")
+	rows = model.rows.Get()
+	if len(rows) != 1 || rows[0].Stock != 40 || len(rows[0].Lots) != 1 || rows[0].Lots[0].BatchNumber != "B2" {
+		t.Fatalf("branch 20 rows = %+v", rows)
+	}
+	if rows[0].BranchName != "Sucursal Sopocachi" {
+		t.Errorf("branch name = %q, want Sucursal Sopocachi", rows[0].BranchName)
+	}
 }
 
 func TestFilterCatalog(t *testing.T) {
 	rows := []productRow{
-		{Product: farmacia.Product{Code: "FAR-00414", Name: "Amoxicilina", PackSize: 14}, PriceCents: 648000},
+		{Product: farmacia.Product{Code: "FAR-00414", Name: "Amoxicilina", GenericName: "Amoxicilina trihidrato", PackSize: 14}, LaboratoryName: "Genfar", PriceCents: 648000},
 		{Product: farmacia.Product{Code: "FAR-00412", Name: "Ibuprofeno", PackSize: 20}, PriceCents: 259900},
 		{Product: farmacia.Product{Code: "FAR-00416", Name: "Loratadina", PackSize: 10}, PriceCents: 215000},
 		{Product: farmacia.Product{Code: "FAR-00420", Name: "Protector solar", PackSize: 6}, PriceCents: 1249900},
@@ -217,6 +344,15 @@ func TestFilterCatalog(t *testing.T) {
 		t.Errorf("by pack = %+v", byPack)
 	}
 
+	byGeneric := filterCatalog(rows, catalogFilters{Query: "trihidrato", Sort: "code", PageSize: 10, Page: 1})
+	if byGeneric.Matches != 1 || byGeneric.Rows[0].Product.Code != "FAR-00414" {
+		t.Errorf("by generic name = %+v", byGeneric)
+	}
+	byLab := filterCatalog(rows, catalogFilters{Query: "genfar", Sort: "code", PageSize: 10, Page: 1})
+	if byLab.Matches != 1 || byLab.Rows[0].Product.Code != "FAR-00414" {
+		t.Errorf("by laboratory = %+v", byLab)
+	}
+
 	empty := filterCatalog(rows, catalogFilters{Query: "nada", Sort: "code", PageSize: 10, Page: 5})
 	if empty.Matches != 0 || empty.Page != 1 || empty.PageCount != 1 || empty.First != 0 || empty.Last != 0 || len(empty.Rows) != 0 {
 		t.Errorf("empty = %+v", empty)
@@ -245,10 +381,87 @@ func TestPackSizes(t *testing.T) {
 	}
 }
 
-func TestLotExpiryLabel(t *testing.T) {
-	got := lotExpiryLabel(time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC))
-	if got != "03/2027" {
-		t.Errorf("lotExpiryLabel = %q, want %q", got, "03/2027")
+func TestSaveProductStoresCatalogueFieldsAndAppendsPriceHistory(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	model := newProductsModel(store, catalogData{})
+	form := productForm{
+		Code:              "FAR-100",
+		Name:              "Ibuprofeno 400 mg",
+		GenericName:       "Ibuprofeno",
+		DispenseCategory:  string(farmacia.DispenseReceta),
+		Laboratory:        "Genfar",
+		Form:              "Tableta",
+		Strength:          "400 mg",
+		PackSize:          "20",
+		Unit:              "tableta",
+		RegistroSanitario: "RS-123",
+		MinStock:          "10",
+		Price:             "25,99",
+		IsActive:          true,
+	}
+	if err := model.saveProduct(form); err != nil {
+		t.Fatalf("save new product: %v", err)
+	}
+	products, err := store.Products()
+	if err != nil || len(products) != 1 {
+		t.Fatalf("products = %v, err = %v", products, err)
+	}
+	product := products[0]
+	if product.Code != "FAR-100" || product.Name != "Ibuprofeno 400 mg" ||
+		product.GenericName != "Ibuprofeno" || product.DispenseCategory != farmacia.DispenseReceta ||
+		product.Form != "Tableta" || product.Strength != "400 mg" || product.PackSize != 20 ||
+		product.Unit != "tableta" || product.RegistroSanitario != "RS-123" || product.MinStock != 10 {
+		t.Errorf("stored product = %+v", product)
+	}
+	labs, err := store.Laboratories()
+	if err != nil || len(labs) != 1 || labs[0].Name != "Genfar" || product.LaboratoryID != labs[0].ID {
+		t.Fatalf("laboratories = %v, product lab id = %d, err = %v", labs, product.LaboratoryID, err)
+	}
+	history, err := store.PriceHistory(product.ID)
+	if err != nil || len(history) != 1 || history[0].PriceCents != 2599 {
+		t.Fatalf("price history = %v, err = %v", history, err)
+	}
+
+	edit := form
+	edit.ID = product.ID
+	edit.Barcode = product.Barcode
+	edit.Name = "Ibuprofeno 400 mg c/20"
+	edit.Price = "27,50"
+	if err := model.saveProduct(edit); err != nil {
+		t.Fatalf("save edit with new price: %v", err)
+	}
+	history, err = store.PriceHistory(product.ID)
+	if err != nil || len(history) != 2 {
+		t.Fatalf("price history after edit = %v, err = %v", history, err)
+	}
+	if history[0].PriceCents != 2599 || history[1].PriceCents != 2750 {
+		t.Errorf("price history changed = %+v", history)
+	}
+	if !history[1].ValidFrom.After(history[0].ValidFrom) {
+		t.Errorf("new price valid_from %v is not after %v", history[1].ValidFrom, history[0].ValidFrom)
+	}
+
+	edit.Price = ""
+	edit.MinStock = "15"
+	if err := model.saveProduct(edit); err != nil {
+		t.Fatalf("save edit without new price: %v", err)
+	}
+	history, err = store.PriceHistory(product.ID)
+	if err != nil || len(history) != 2 {
+		t.Fatalf("price history after edit without price = %v, err = %v", history, err)
+	}
+	updated, err := store.Product(product.ID)
+	if err != nil || updated.MinStock != 15 || updated.Name != "Ibuprofeno 400 mg c/20" {
+		t.Errorf("updated product = %+v, err = %v", updated, err)
+	}
+	labs, err = store.Laboratories()
+	if err != nil || len(labs) != 1 {
+		t.Errorf("laboratories after editing same name = %v, err = %v", labs, err)
 	}
 }
 

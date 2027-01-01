@@ -12,32 +12,83 @@ import (
 	"farmacia-go/internal/storage"
 )
 
-// productForm is the text shape of a product while it is being edited. The
-// price is typed in pesos and converted to cents on save.
+// productForm is the text shape of a product while it is being edited. Prices
+// are typed in pesos and converted to cents on save.
 type productForm struct {
-	Code     string
-	Name     string
-	Price    string // pesos, "2599" or "2599,00"
-	PackSize string // "20"
+	ID                int64
+	IsActive          bool
+	Barcode           string
+	Code              string
+	Name              string
+	GenericName       string
+	DispenseCategory  string
+	Laboratory        string
+	Form              string
+	Strength          string
+	PackSize          string
+	Unit              string
+	RegistroSanitario string
+	MinStock          string
+	Price             string // pesos; on edit, blank keeps the current price
 }
 
-// saveProduct validates the form, stores the product and its price history,
-// reloads products, lots and prices, clears the form and returns to the list.
+// saveProduct validates the form, stores the product and, when a price was
+// entered, appends a new product_prices row, reloads the catalogue and returns
+// to the list.
 func (m *productsModel) saveProduct(p productForm) error {
-	cents, err := parsePesosToCents(p.Price)
+	packSize, err := strconv.Atoi(strings.TrimSpace(p.PackSize))
+	if err != nil || packSize < 1 {
+		return errors.New(userMessage(farmacia.ErrInvalidPackSize))
+	}
+	minStock, err := parseMinStock(p.MinStock)
 	if err != nil {
 		return err
 	}
-	packSize, err := strconv.Atoi(strings.TrimSpace(p.PackSize))
+	category, err := farmacia.ParseDispenseCategory(strings.TrimSpace(p.DispenseCategory))
 	if err != nil {
-		return fmt.Errorf("unidades por caja inválidas: %q", p.PackSize)
+		return errors.New(userMessage(err))
 	}
+
+	priceText := strings.TrimSpace(p.Price)
+	var cents int64
+	if p.ID == 0 && priceText == "" {
+		return errors.New("Ingresá el precio por unidad.")
+	}
+	if priceText != "" {
+		cents, err = parsePesosToCents(priceText)
+		if err != nil {
+			return err
+		}
+	}
+
+	var history []farmacia.Price
+	if p.ID != 0 {
+		history, err = m.store.PriceHistory(p.ID)
+		if err != nil {
+			return err
+		}
+	}
+
+	laboratoryID, err := resolveLaboratoryID(m.store, p.Laboratory)
+	if err != nil {
+		return err
+	}
+
 	product, err := farmacia.NewProduct(farmacia.Product{
-		Code:             p.Code,
-		Name:             p.Name,
-		PackSize:         packSize,
-		DispenseCategory: farmacia.DispenseOTC,
-		IsActive:         true,
+		ID:                p.ID,
+		Code:              p.Code,
+		Barcode:           p.Barcode,
+		Name:              p.Name,
+		GenericName:       p.GenericName,
+		LaboratoryID:      laboratoryID,
+		Form:              p.Form,
+		Strength:          p.Strength,
+		PackSize:          packSize,
+		Unit:              p.Unit,
+		DispenseCategory:  category,
+		RegistroSanitario: p.RegistroSanitario,
+		MinStock:          minStock,
+		IsActive:          p.IsActive,
 	})
 	if err != nil {
 		return errors.New(userMessage(err))
@@ -46,17 +97,21 @@ func (m *productsModel) saveProduct(p productForm) error {
 	if err != nil {
 		return errors.New(userMessage(err))
 	}
-	price, err := farmacia.NewPrice(farmacia.Price{
-		ProductID:  saved.ID,
-		PriceCents: cents,
-		ValidFrom:  time.Now().UTC(),
-	})
-	if err != nil {
-		return errors.New(userMessage(err))
+
+	if p.ID == 0 || priceText != "" {
+		price, err := farmacia.NewPrice(farmacia.Price{
+			ProductID:  saved.ID,
+			PriceCents: cents,
+			ValidFrom:  nextPriceValidFrom(time.Now().UTC(), history),
+		})
+		if err != nil {
+			return errors.New(userMessage(err))
+		}
+		if _, err := m.store.AddPrice(price); err != nil {
+			return errors.New(userMessage(err))
+		}
 	}
-	if _, err := m.store.AddPrice(price); err != nil {
-		return errors.New(userMessage(err))
-	}
+
 	if err := reloadCatalog(m.store, m); err != nil {
 		return err
 	}
@@ -64,6 +119,55 @@ func (m *productsModel) saveProduct(p productForm) error {
 	m.editing.Set(false)
 	m.mode.Set(productListPage)
 	return nil
+}
+
+// parseMinStock reads the minimum stock field; blank means no minimum.
+func parseMinStock(text string) (int, error) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return 0, nil
+	}
+	value, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0, fmt.Errorf("stock mínimo inválido: %q", text)
+	}
+	if value < 0 {
+		return 0, errors.New(userMessage(farmacia.ErrNegativeMinStock))
+	}
+	return value, nil
+}
+
+// resolveLaboratoryID finds a laboratory by name case-insensitively and
+// creates it when it does not exist yet. A blank name means no laboratory.
+func resolveLaboratoryID(store *storage.Store, name string) (int64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, nil
+	}
+	laboratories, err := store.Laboratories()
+	if err != nil {
+		return 0, err
+	}
+	for _, laboratory := range laboratories {
+		if strings.EqualFold(strings.TrimSpace(laboratory.Name), name) {
+			return laboratory.ID, nil
+		}
+	}
+	saved, err := store.SaveLaboratory(farmacia.Laboratory{Name: name})
+	if err != nil {
+		return 0, err
+	}
+	return saved.ID, nil
+}
+
+// nextPriceValidFrom picks a valid_from strictly after the current price so a
+// newly appended row is always the current one.
+func nextPriceValidFrom(now time.Time, history []farmacia.Price) time.Time {
+	validFrom := now.UTC()
+	if current, ok := farmacia.CurrentPrice(history); ok && !validFrom.After(current.ValidFrom) {
+		validFrom = current.ValidFrom.Add(time.Nanosecond)
+	}
+	return validFrom
 }
 
 // deleteProduct removes the product waiting for confirmation and reloads the
@@ -77,7 +181,7 @@ func (m *productsModel) deleteProduct() error {
 		if errors.Is(err, storage.ErrNotFound) {
 			return errors.New(userMessage(err))
 		}
-		return errors.New("No se puede eliminar: el producto tiene stock, compras o ventas registradas.")
+		return errors.New("No se puede eliminar: el producto tiene lotes o compras registradas.")
 	}
 	if err := reloadCatalog(m.store, m); err != nil {
 		return errors.New(userMessage(err))
@@ -88,21 +192,51 @@ func (m *productsModel) deleteProduct() error {
 	return nil
 }
 
-// reloadCatalog reads products, lots and prices again and updates the list model.
-func reloadCatalog(store *storage.Store, m *productsModel) error {
+// loadCatalog reads every collection the Products screen joins together.
+func loadCatalog(store *storage.Store) (catalogData, error) {
 	products, err := store.Products()
 	if err != nil {
-		return err
+		return catalogData{}, err
 	}
 	lots, err := store.Lots()
 	if err != nil {
-		return err
+		return catalogData{}, err
 	}
 	prices, err := store.Prices()
 	if err != nil {
+		return catalogData{}, err
+	}
+	branches, err := store.Branches()
+	if err != nil {
+		return catalogData{}, err
+	}
+	laboratories, err := store.Laboratories()
+	if err != nil {
+		return catalogData{}, err
+	}
+	return catalogData{
+		Products:     products,
+		Lots:         lots,
+		Prices:       prices,
+		Branches:     branches,
+		Laboratories: laboratories,
+	}, nil
+}
+
+// reloadCatalog reads the catalogue again and updates the list model.
+func reloadCatalog(store *storage.Store, m *productsModel) error {
+	data, err := loadCatalog(store)
+	if err != nil {
 		return err
 	}
-	m.data.Set(catalogData{Products: products, Lots: lots, Prices: prices})
+	if !hasBranch(data.Branches, parseBranchID(m.branch.Get())) {
+		if len(data.Branches) > 0 {
+			m.branch.Set(strconv.FormatInt(data.Branches[0].ID, 10))
+		} else {
+			m.branch.Set("0")
+		}
+	}
+	m.data.Set(data)
 	return nil
 }
 
