@@ -246,19 +246,54 @@ func loadCatalog(store *storage.Store) (catalogData, error) {
 	if err != nil {
 		return catalogData{}, err
 	}
+	users, err := store.Users()
+	if err != nil {
+		return catalogData{}, err
+	}
+	prescribers, err := store.Prescribers()
+	if err != nil {
+		return catalogData{}, err
+	}
+	prescriptions, err := store.Prescriptions()
+	if err != nil {
+		return catalogData{}, err
+	}
+	dispensings, err := store.Dispensings()
+	if err != nil {
+		return catalogData{}, err
+	}
+	insurers, err := store.Insurers()
+	if err != nil {
+		return catalogData{}, err
+	}
+	policies, err := store.PatientPolicies()
+	if err != nil {
+		return catalogData{}, err
+	}
+	coverages, err := store.SaleCoverages()
+	if err != nil {
+		return catalogData{}, err
+	}
 	return catalogData{
-		Products:      products,
-		Lots:          lots,
-		Prices:        prices,
-		Branches:      branches,
-		Laboratories:  laboratories,
-		Suppliers:     suppliers,
-		Receipts:      receipts,
-		Customers:     customers,
-		PointsOfSale:  pointsOfSale,
-		CashSessions:  sessions,
-		CashMovements: cashMovements,
-		Sales:         sales,
+		Products:        products,
+		Lots:            lots,
+		Prices:          prices,
+		Branches:        branches,
+		Laboratories:    laboratories,
+		Suppliers:       suppliers,
+		Receipts:        receipts,
+		Customers:       customers,
+		PointsOfSale:    pointsOfSale,
+		CashSessions:    sessions,
+		CashMovements:   cashMovements,
+		Sales:           sales,
+		Users:           users,
+		Prescribers:     prescribers,
+		Prescriptions:   prescriptions,
+		Dispensings:     dispensings,
+		Insurers:        insurers,
+		PatientPolicies: policies,
+		Coverages:       coverages,
 	}, nil
 }
 

@@ -929,10 +929,10 @@ func TestDispenseSaleWarningCoversBlockedCategories(t *testing.T) {
 		t.Errorf("otc warning = %q, want empty", got)
 	}
 	wants := map[farmacia.DispenseCategory]string{
-		farmacia.DispenseReceta:      "Requiere receta médica (venta permitida; control en etapa 3)",
-		farmacia.DispenseArchivada:   "Requiere receta archivada (venta permitida; control en etapa 3)",
-		farmacia.DispenseValorada:    "Requiere receta valorada (venta permitida; control en etapa 3)",
-		farmacia.DispenseRestringido: "Expendio restringido (venta permitida; control en etapa 3)",
+		farmacia.DispenseReceta:      "Requiere receta médica",
+		farmacia.DispenseArchivada:   "Requiere receta archivada (psicotrópico)",
+		farmacia.DispenseValorada:    "Requiere receta valorada (estupefaciente)",
+		farmacia.DispenseRestringido: "Requiere receta (expendio restringido)",
 	}
 	for category, want := range wants {
 		if got := dispenseSaleWarning(category); got != want {
@@ -1371,5 +1371,581 @@ func TestCustomersModelSavesEditsAndValidates(t *testing.T) {
 	}
 	if len(customers.data.Get().Customers) != 1 {
 		t.Errorf("shared catalogue customers = %d, want 1", len(customers.data.Get().Customers))
+	}
+}
+
+func TestStage3UserMessagesAreSpanish(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{farmacia.ErrLicenseRequired, "La matrícula es obligatoria."},
+		{farmacia.ErrInvalidPrescriptionKind, "El tipo de receta no es válido."},
+		{farmacia.ErrInvalidInsurerKind, "El tipo de cobertura no es válido."},
+		{farmacia.ErrPrescriberRequired, "Elegí un médico prescriptor."},
+		{farmacia.ErrPatientDocRequired, "La receta archivada o valorada requiere el documento del paciente."},
+		{farmacia.ErrPatientContactRequired, "La receta archivada o valorada requiere domicilio y teléfono del paciente."},
+		{farmacia.ErrPrescribedNameRequired, "Indicá el producto o el nombre prescripto en cada ítem."},
+		{farmacia.ErrPrescriptionRequired, "Esta venta requiere una receta."},
+		{farmacia.ErrPrescriptionKindMismatch, "La receta elegida no corresponde a la categoría de expendio del producto."},
+		{farmacia.ErrPrescriptionItemNotFound, "El producto no figura en la receta elegida."},
+		{farmacia.ErrPrescriptionExpired, "La receta está vencida."},
+		{farmacia.ErrPrescriptionNotYetValid, "La receta todavía no está vigente."},
+		{farmacia.ErrDispenseExceedsPrescribed, "La cantidad supera lo indicado en la receta."},
+		{farmacia.ErrInvalidValidityWindow, "La fecha de vigencia no puede ser anterior a la de emisión."},
+		{farmacia.ErrInvalidCoveragePercent, "El porcentaje de cobertura debe estar entre 0 y 100."},
+		{farmacia.ErrCustomerRequired, "Elegí un cliente."},
+		{farmacia.ErrInsurerRequired, "Elegí una obra social o seguro."},
+		{farmacia.ErrPolicyRequired, "Elegí una póliza."},
+		{farmacia.ErrPolicyNotValid, "La póliza no está vigente para la fecha de la venta."},
+		{farmacia.ErrInvalidPolicyWindow, "La fecha de fin de vigencia no puede ser anterior al inicio."},
+		{farmacia.ErrCoverageExceedsTotal, "La cobertura supera el total de la venta."},
+		{farmacia.ErrCoverageMismatch, "La cobertura y el copago no suman el total de la venta."},
+		{farmacia.ErrCoveragePaymentMismatch, "El pago de cobertura no coincide con el monto cubierto."},
+		{storage.ErrPolicyCustomerMismatch, "La póliza elegida no pertenece al cliente de la venta."},
+	}
+	for _, tt := range cases {
+		if got := userMessage(tt.err); got != tt.want {
+			t.Errorf("userMessage(%v) = %q, want %q", tt.err, got, tt.want)
+		}
+	}
+}
+
+func TestPrescribersModelSavesEditsAndValidates(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	models := testAppModels(t, store)
+	prescribers := models.recetas.prescribers
+
+	if err := prescribers.savePrescriber(prescriberForm{Name: "", LicenseNumber: "MP-1", IsActive: true}); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank name error = %v", err)
+	}
+	if err := prescribers.savePrescriber(prescriberForm{Name: "Dra. Pérez", LicenseNumber: " ", IsActive: true}); err == nil || err.Error() != "La matrícula es obligatoria." {
+		t.Fatalf("blank license error = %v", err)
+	}
+	if got, err := store.Prescribers(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid prescribers saved: %+v, err = %v", got, err)
+	}
+	if err := prescribers.savePrescriber(prescriberForm{
+		Name: "Dra. María Pérez", LicenseNumber: "MP-1", Specialty: "Cardiología", IsActive: true,
+	}); err != nil {
+		t.Fatalf("save new prescriber: %v", err)
+	}
+	stored, err := store.Prescribers()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Prescribers() = %+v, err = %v", stored, err)
+	}
+	doc := stored[0]
+	if doc.Name != "Dra. María Pérez" || doc.LicenseNumber != "MP-1" || doc.Specialty != "Cardiología" || !doc.IsActive {
+		t.Fatalf("stored prescriber = %+v", doc)
+	}
+	if len(models.products.data.Get().Prescribers) != 1 {
+		t.Errorf("catalogue prescribers = %d, want 1", len(models.products.data.Get().Prescribers))
+	}
+	if err := prescribers.savePrescriber(prescriberForm{Name: "Otro", LicenseNumber: "mp-1", IsActive: true}); err == nil || err.Error() != "Ya existe un médico con esa matrícula." {
+		t.Fatalf("duplicate license error = %v", err)
+	}
+	prescribers.startEdit(doc)
+	prescribers.form.Update(func(f prescriberForm) prescriberForm {
+		f.Specialty = "Clínica"
+		f.IsActive = false
+		return f
+	})
+	if err := prescribers.savePrescriber(prescribers.form.Get()); err != nil {
+		t.Fatalf("save edited prescriber: %v", err)
+	}
+	stored, err = store.Prescribers()
+	if err != nil || len(stored) != 1 || stored[0].ID != doc.ID ||
+		stored[0].Specialty != "Clínica" || stored[0].IsActive {
+		t.Fatalf("edited prescriber = %+v, err = %v", stored, err)
+	}
+	if prescribers.mode.Get() != prescriberListPage || prescribers.editing.Get() {
+		t.Errorf("prescriber state after save = mode %q editing %v", prescribers.mode.Get(), prescribers.editing.Get())
+	}
+}
+
+func TestPrescriptionsModelCreatesFiltersAndShowsDetail(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	customer, err := store.SaveCustomer(farmacia.Customer{
+		Name: "Ana Pérez", DocType: farmacia.CustomerCI, DocNumber: "1234567",
+		Phone: "77712345", Address: "Calle 1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prescriber, err := store.SavePrescriber(farmacia.Prescriber{
+		Name: "Dra. Pérez", LicenseNumber: "MP-1", Specialty: "General", IsActive: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	product, err := store.SaveProduct(farmacia.Product{
+		Code: "FAR-1", Name: "Amoxicilina 500 mg", GenericName: "Amoxicilina",
+		PackSize: 10, DispenseCategory: farmacia.DispenseReceta, IsActive: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := testAppModels(t, store)
+	prescriptions := models.recetas.prescriptions
+
+	prescriptions.openNewForm()
+	if len(prescriptions.items.Get()) != 1 {
+		t.Fatalf("new prescription items = %d, want 1", len(prescriptions.items.Get()))
+	}
+	prescriptions.form.Update(func(f prescriptionForm) prescriptionForm {
+		f.Kind = string(farmacia.PrescriptionMedica)
+		f.CustomerID = strconv.FormatInt(customer.ID, 10)
+		f.PrescriberID = ""
+		f.IssuedOn = "2026-06-01"
+		f.ValidUntil = "2026-06-30"
+		return f
+	})
+	prescriptions.items.Get()[0].form.Set(prescriptionItemForm{
+		ProductID: strconv.FormatInt(product.ID, 10), PrescribedName: "", Quantity: "2", Instructions: "cada 8 horas",
+	})
+	if err := prescriptions.savePrescription(prescriptions.form.Get()); err == nil || err.Error() != "Elegí un médico prescriptor." {
+		t.Fatalf("missing prescriber error = %v", err)
+	}
+	if got, err := store.Prescriptions(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid prescription saved: %+v, err = %v", got, err)
+	}
+
+	prescriptions.form.Update(func(f prescriptionForm) prescriptionForm {
+		f.PrescriberID = strconv.FormatInt(prescriber.ID, 10)
+		f.RecetarioNumber = "REC-1"
+		f.Folio = "F-1"
+		return f
+	})
+	if err := prescriptions.savePrescription(prescriptions.form.Get()); err != nil {
+		t.Fatalf("save medica prescription: %v", err)
+	}
+	if prescriptions.mode.Get() != prescriptionListPage {
+		t.Errorf("prescription mode after save = %q, want %q", prescriptions.mode.Get(), prescriptionListPage)
+	}
+	stored, err := store.Prescriptions()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Prescriptions() = %+v, err = %v", stored, err)
+	}
+	medica := stored[0]
+	if medica.Kind != farmacia.PrescriptionMedica || medica.PrescriberID != prescriber.ID ||
+		medica.CustomerID != customer.ID || medica.Retained || len(medica.Items) != 1 ||
+		medica.Items[0].ProductID != product.ID ||
+		medica.Items[0].PrescribedName != "Amoxicilina 500 mg" ||
+		medica.Items[0].QuantityPrescribed != 2 || medica.Items[0].Instructions != "cada 8 horas" {
+		t.Fatalf("stored medica prescription = %+v", medica)
+	}
+	data := models.products.data.Get()
+	if got := filterPrescriptions(data.Prescriptions, "medica"); len(got) != 1 || got[0].ID != medica.ID {
+		t.Errorf("filter medica = %+v", got)
+	}
+	if got := filterPrescriptions(data.Prescriptions, "archivada"); len(got) != 0 {
+		t.Errorf("filter archivada = %+v, want empty", got)
+	}
+	rows := buildPrescriptionRows(data, "all")
+	if len(rows) != 1 || rows[0].KindLabel != "Receta médica" ||
+		rows[0].CustomerName != "Ana Pérez" || rows[0].PrescriberName != "Dra. Pérez" ||
+		rows[0].Retained || rows[0].ItemCount != 1 {
+		t.Errorf("prescription rows = %+v", rows)
+	}
+
+	prescriptions.openNewForm()
+	prescriptions.form.Update(func(f prescriptionForm) prescriptionForm {
+		f.Kind = string(farmacia.PrescriptionArchivada)
+		f.CustomerID = strconv.FormatInt(customer.ID, 10)
+		f.PrescriberID = strconv.FormatInt(prescriber.ID, 10)
+		f.IssuedOn = "2026-06-01"
+		f.ValidUntil = "2026-06-30"
+		return f
+	})
+	prescriptions.items.Get()[0].form.Set(prescriptionItemForm{
+		ProductID: "0", PrescribedName: "Diazepam 5 mg", Quantity: "3",
+	})
+	if err := prescriptions.savePrescription(prescriptions.form.Get()); err == nil || err.Error() != "La receta archivada o valorada requiere el documento del paciente." {
+		t.Fatalf("archivada without patient doc error = %v", err)
+	}
+	if got, _ := store.Prescriptions(); len(got) != 1 {
+		t.Fatalf("invalid archivada saved: %d prescriptions", len(got))
+	}
+	prescriptions.form.Update(func(f prescriptionForm) prescriptionForm {
+		f.PatientDoc = "1234567"
+		f.PatientAddress = "Calle 1"
+		f.PatientPhone = "77712345"
+		return f
+	})
+	if err := prescriptions.savePrescription(prescriptions.form.Get()); err != nil {
+		t.Fatalf("save archivada prescription: %v", err)
+	}
+	stored, err = store.Prescriptions()
+	if err != nil || len(stored) != 2 {
+		t.Fatalf("Prescriptions() after archivada = %+v, err = %v", stored, err)
+	}
+	archivada := stored[1]
+	if archivada.Kind != farmacia.PrescriptionArchivada || archivada.Retained ||
+		archivada.PatientDoc != "1234567" || archivada.Items[0].ProductID != 0 ||
+		archivada.Items[0].PrescribedName != "Diazepam 5 mg" {
+		t.Fatalf("stored archivada prescription = %+v", archivada)
+	}
+	data = models.products.data.Get()
+	if got := filterPrescriptions(data.Prescriptions, "archivada"); len(got) != 1 || got[0].ID != archivada.ID {
+		t.Errorf("filter archivada after save = %+v", got)
+	}
+
+	prescriptions.openDetail(medica)
+	if !prescriptions.detailOpen.Get() || prescriptions.detail.Get().ID != medica.ID {
+		t.Fatalf("prescription detail state = open %v detail %+v", prescriptions.detailOpen.Get(), prescriptions.detail.Get())
+	}
+	detailRows := prescriptionItemRows(medica, data.Products)
+	if len(detailRows) != 1 || detailRows[0].ProductName != "Amoxicilina 500 mg" ||
+		detailRows[0].DispensedLabel != "0 / 2" || detailRows[0].QuantityPrescribed != 2 ||
+		detailRows[0].QuantityDispensed != 0 {
+		t.Errorf("prescription detail rows = %+v", detailRows)
+	}
+	if got := prescriptionRetainedLabel(true); got != "Retenida" {
+		t.Errorf("retained label = %q", got)
+	}
+	if got := prescriptionRetainedLabel(false); got != "No retenida" {
+		t.Errorf("not retained label = %q", got)
+	}
+}
+
+func TestInsurersAndPoliciesModelsSaveAndValidate(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	customer, err := store.SaveCustomer(farmacia.Customer{
+		Name: "Ana Pérez", DocType: farmacia.CustomerCI, DocNumber: "1234567",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := testAppModels(t, store)
+	insurers := models.coberturas.insurers
+	policies := models.coberturas.policies
+
+	if err := insurers.saveInsurer(insurerForm{Name: "", Kind: string(farmacia.InsurerCaja), IsActive: true}); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank insurer name error = %v", err)
+	}
+	if err := insurers.saveInsurer(insurerForm{Name: "Caja", Kind: "obra", IsActive: true}); err == nil || err.Error() != "El tipo de cobertura no es válido." {
+		t.Fatalf("bad insurer kind error = %v", err)
+	}
+	if err := insurers.saveInsurer(insurerForm{Name: "Caja Nacional de Salud", Kind: string(farmacia.InsurerCaja), IsActive: true}); err != nil {
+		t.Fatalf("save insurer: %v", err)
+	}
+	storedInsurers, err := store.Insurers()
+	if err != nil || len(storedInsurers) != 1 || storedInsurers[0].Name != "Caja Nacional de Salud" ||
+		storedInsurers[0].Kind != farmacia.InsurerCaja || !storedInsurers[0].IsActive {
+		t.Fatalf("Insurers() = %+v, err = %v", storedInsurers, err)
+	}
+	insurer := storedInsurers[0]
+	insurers.startEdit(insurer)
+	insurers.form.Update(func(f insurerForm) insurerForm {
+		f.Name = "Caja Nacional"
+		f.Kind = string(farmacia.InsurerSUS)
+		f.IsActive = false
+		return f
+	})
+	if err := insurers.saveInsurer(insurers.form.Get()); err != nil {
+		t.Fatalf("edit insurer: %v", err)
+	}
+	storedInsurers, err = store.Insurers()
+	if err != nil || len(storedInsurers) != 1 || storedInsurers[0].Name != "Caja Nacional" ||
+		storedInsurers[0].Kind != farmacia.InsurerSUS || storedInsurers[0].IsActive {
+		t.Fatalf("edited insurer = %+v, err = %v", storedInsurers, err)
+	}
+
+	policies.openNewForm()
+	if err := policies.savePolicy(policyForm{
+		CustomerID: "0", InsurerID: strconv.FormatInt(insurer.ID, 10), CoveragePercent: "80",
+		ValidFrom: "2026-01-01",
+	}); err == nil || err.Error() != "Elegí un cliente." {
+		t.Fatalf("missing customer error = %v", err)
+	}
+	if err := policies.savePolicy(policyForm{
+		CustomerID: strconv.FormatInt(customer.ID, 10), InsurerID: "", CoveragePercent: "80",
+		ValidFrom: "2026-01-01",
+	}); err == nil || err.Error() != "Elegí una obra social o seguro." {
+		t.Fatalf("missing insurer error = %v", err)
+	}
+	if err := policies.savePolicy(policyForm{
+		CustomerID: strconv.FormatInt(customer.ID, 10), InsurerID: strconv.FormatInt(insurer.ID, 10),
+		CoveragePercent: "120", ValidFrom: "2026-01-01",
+	}); err == nil || err.Error() != "El porcentaje de cobertura debe estar entre 0 y 100." {
+		t.Fatalf("bad percent error = %v", err)
+	}
+	if err := policies.savePolicy(policyForm{
+		CustomerID: strconv.FormatInt(customer.ID, 10), InsurerID: strconv.FormatInt(insurer.ID, 10),
+		CoveragePercent: "80", ValidFrom: "2026-12-31", ValidTo: "2026-01-01",
+	}); err == nil || err.Error() != "La fecha de fin de vigencia no puede ser anterior al inicio." {
+		t.Fatalf("bad window error = %v", err)
+	}
+	if got, err := store.PatientPolicies(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid policies saved: %+v, err = %v", got, err)
+	}
+	if err := policies.savePolicy(policyForm{
+		CustomerID: strconv.FormatInt(customer.ID, 10), InsurerID: strconv.FormatInt(insurer.ID, 10),
+		AffiliateNumber: "AFF-1", CoveragePercent: "80", ValidFrom: "2026-01-01", ValidTo: "2026-12-31",
+	}); err != nil {
+		t.Fatalf("save policy: %v", err)
+	}
+	storedPolicies, err := store.PatientPolicies()
+	if err != nil || len(storedPolicies) != 1 || storedPolicies[0].CustomerID != customer.ID ||
+		storedPolicies[0].InsurerID != insurer.ID || storedPolicies[0].AffiliateNumber != "AFF-1" ||
+		storedPolicies[0].CoveragePercent != 80 ||
+		!storedPolicies[0].ValidFrom.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) ||
+		!storedPolicies[0].ValidTo.Equal(time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("PatientPolicies() = %+v, err = %v", storedPolicies, err)
+	}
+	policy := storedPolicies[0]
+	policies.startEdit(policy)
+	policies.form.Update(func(f policyForm) policyForm {
+		f.CoveragePercent = "70"
+		f.ValidTo = ""
+		return f
+	})
+	if err := policies.savePolicy(policies.form.Get()); err != nil {
+		t.Fatalf("edit policy: %v", err)
+	}
+	storedPolicies, err = store.PatientPolicies()
+	if err != nil || len(storedPolicies) != 1 || storedPolicies[0].CoveragePercent != 70 ||
+		!storedPolicies[0].ValidTo.IsZero() {
+		t.Fatalf("edited policy = %+v, err = %v", storedPolicies, err)
+	}
+	if len(models.products.data.Get().PatientPolicies) != 1 || len(models.products.data.Get().Insurers) != 1 {
+		t.Errorf("catalogue coverage data = insurers %d policies %d",
+			len(models.products.data.Get().Insurers), len(models.products.data.Get().PatientPolicies))
+	}
+}
+
+func TestSaleModelRequiresPrescriptionAndRefusesWrongKind(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.OpenCashSession(farmacia.CashSession{
+		PointOfSaleID: pos.ID, OpenedAt: time.Now().UTC().Add(-time.Hour), OpeningCents: 0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receta := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-REC", "Amoxicilina 500 mg",
+		farmacia.DispenseReceta, 2000, map[string]int{"L-REC": 5})
+	archivada := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-ARCH", "Diazepam 5 mg",
+		farmacia.DispenseArchivada, 3000, map[string]int{"L-ARCH": 5})
+	customer, err := store.SaveCustomer(farmacia.Customer{
+		Name: "Ana Pérez", DocType: farmacia.CustomerCI, DocNumber: "1234567",
+		Phone: "77712345", Address: "Calle 1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prescriber, err := store.SavePrescriber(farmacia.Prescriber{
+		Name: "Dra. Pérez", LicenseNumber: "MP-1", Specialty: "General", IsActive: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	medica, err := store.CreatePrescription(farmacia.Prescription{
+		CustomerID: customer.ID, PrescriberID: prescriber.ID, Kind: farmacia.PrescriptionMedica,
+		IssuedOn: now.AddDate(0, 0, -1), ValidUntil: now.AddDate(0, 0, 10),
+		RecetarioNumber: "REC-MED", Folio: "F-MED",
+		Items: []farmacia.PrescriptionItem{{ProductID: receta.ID, PrescribedName: receta.Name, QuantityPrescribed: 2}},
+	})
+	if err != nil {
+		t.Fatalf("CreatePrescription() error = %v", err)
+	}
+
+	models := testAppModels(t, store)
+	sales := models.ventas.sale
+	sales.addProduct(receta)
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(receta.ID, 10), Quantity: "1"})
+	sales.header.Set(saleHeaderForm{
+		DocType: string(farmacia.DocRecibo), CustomerID: strconv.FormatInt(customer.ID, 10),
+	})
+	if !sales.prescriptionRequired.Get() {
+		t.Fatal("sale with receta product should require a prescription")
+	}
+	if len(sales.prescriptionOptions.Get()) <= 1 {
+		t.Fatalf("prescription options = %+v, want the medica prescription", sales.prescriptionOptions.Get())
+	}
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: "20,00"})
+	if err := sales.saveSale(sales.header.Get()); err == nil || err.Error() != "Esta venta requiere receta médica." {
+		t.Fatalf("missing prescription error = %v", err)
+	}
+	if got, _ := store.Sales(); len(got) != 0 {
+		t.Fatalf("sale saved without prescription: %+v", got)
+	}
+
+	sales.header.Update(func(h saleHeaderForm) saleHeaderForm {
+		h.PrescriptionID = strconv.FormatInt(medica.ID, 10)
+		return h
+	})
+	if err := sales.saveSale(sales.header.Get()); err != nil {
+		t.Fatalf("saveSale() with medica prescription error = %v", err)
+	}
+	receipt := sales.receipt.Get()
+	if receipt.ID == 0 || receipt.PrescriptionID != medica.ID || receipt.TotalCents != 2000 {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+	loaded, err := store.Prescription(medica.ID)
+	if err != nil || loaded.Items[0].QuantityDispensed != 1 || loaded.Retained {
+		t.Fatalf("prescription after sale = %+v, err = %v", loaded, err)
+	}
+	data := models.products.data.Get()
+	if len(data.Dispensings) != 1 {
+		t.Fatalf("catalogue dispensings = %+v, want 1", data.Dispensings)
+	}
+	book := buildDispensingRows(data)
+	if len(book) != 1 || book[0].KindLabel != "Receta médica" || book[0].FolioLabel != "#1" ||
+		book[0].ProductName != "Amoxicilina 500 mg" || book[0].LotLabel != "L-REC" ||
+		book[0].QuantityLabel != "1 u." ||
+		!strings.Contains(book[0].PrescriptionLabel, "REC-MED") ||
+		book[0].DateLabel == "" || book[0].DispensedBy == "" {
+		t.Errorf("dispensing book row = %+v", book[0])
+	}
+
+	sales.addProduct(archivada)
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(archivada.ID, 10), Quantity: "1"})
+	sales.header.Update(func(h saleHeaderForm) saleHeaderForm {
+		h.CustomerID = strconv.FormatInt(customer.ID, 10)
+		h.PrescriptionID = strconv.FormatInt(medica.ID, 10)
+		return h
+	})
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: "30,00"})
+	if err := sales.saveSale(sales.header.Get()); err == nil ||
+		err.Error() != "La receta elegida no corresponde a la categoría de expendio del producto." {
+		t.Fatalf("wrong prescription kind error = %v", err)
+	}
+	if got, _ := store.Sales(); len(got) != 1 {
+		t.Fatalf("wrong-kind sale saved: %d sales", len(got))
+	}
+	sales.header.Update(func(h saleHeaderForm) saleHeaderForm {
+		h.PrescriptionID = "0"
+		return h
+	})
+	if err := sales.saveSale(sales.header.Get()); err == nil ||
+		err.Error() != "Esta venta requiere receta archivada (psicotrópico)." {
+		t.Fatalf("missing archivada prescription error = %v", err)
+	}
+}
+
+func TestSaleModelAppliesCoverageToCopayAndSaves(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.OpenCashSession(farmacia.CashSession{
+		PointOfSaleID: pos.ID, OpenedAt: time.Now().UTC().Add(-time.Hour), OpeningCents: 0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-OTC", "Paracetamol 500 mg",
+		farmacia.DispenseOTC, 1000, map[string]int{"L-OTC": 10})
+	customer, err := store.SaveCustomer(farmacia.Customer{
+		Name: "Ana Pérez", DocType: farmacia.CustomerCI, DocNumber: "1234567",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insurer, err := store.SaveInsurer(farmacia.Insurer{
+		Name: "Caja Nacional de Salud", Kind: farmacia.InsurerCaja, IsActive: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := store.SavePatientPolicy(farmacia.PatientPolicy{
+		CustomerID: customer.ID, InsurerID: insurer.ID, AffiliateNumber: "AFF-1",
+		CoveragePercent: 80, ValidFrom: time.Now().UTC().AddDate(0, 0, -10),
+		ValidTo: time.Now().UTC().AddDate(0, 0, 30),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	models := testAppModels(t, store)
+	sales := models.ventas.sale
+	sales.addProduct(product)
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(product.ID, 10), Quantity: "2"})
+	sales.header.Set(saleHeaderForm{
+		DocType: string(farmacia.DocRecibo), CustomerID: strconv.FormatInt(customer.ID, 10),
+	})
+	if !sales.coverageAvailable.Get() {
+		t.Fatal("customer with valid policy should have coverage available")
+	}
+	if sales.coverageApplied.Get() {
+		t.Fatal("coverage should not apply until a policy is chosen")
+	}
+	if sales.dueCents.Get() != 2000 {
+		t.Fatalf("due without coverage = %d, want 2000", sales.dueCents.Get())
+	}
+	sales.header.Update(func(h saleHeaderForm) saleHeaderForm {
+		h.PolicyID = strconv.FormatInt(policy.ID, 10)
+		h.AuthorizationNumber = "AUT-1"
+		return h
+	})
+	if !sales.coverageApplied.Get() {
+		t.Fatal("selected valid policy should apply coverage")
+	}
+	if sales.coveredText.Get() != formatPesos(1600) || sales.copayText.Get() != formatPesos(400) {
+		t.Errorf("coverage texts = covered %q copay %q, want %q and %q",
+			sales.coveredText.Get(), sales.copayText.Get(), formatPesos(1600), formatPesos(400))
+	}
+	if sales.dueCents.Get() != 400 {
+		t.Fatalf("due with 80%% coverage = %d, want 400", sales.dueCents.Get())
+	}
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: "4,00"})
+	if got, want := sales.remainingText.Get(), "Pago completo"; got != want {
+		t.Errorf("remaining text = %q, want %q", got, want)
+	}
+	if err := sales.saveSale(sales.header.Get()); err != nil {
+		t.Fatalf("saveSale() with coverage error = %v", err)
+	}
+	receipt := sales.receipt.Get()
+	if receipt.ID == 0 || receipt.TotalCents != 2000 || receipt.Coverage == nil ||
+		receipt.Coverage.PolicyID != policy.ID || receipt.Coverage.CoveredCents != 1600 ||
+		receipt.Coverage.CopayCents != 400 || receipt.Coverage.AuthorizationNumber != "AUT-1" {
+		t.Fatalf("receipt with coverage = %+v", receipt)
+	}
+	if len(receipt.Payments) != 2 {
+		t.Fatalf("receipt payments = %+v, want copay and coverage", receipt.Payments)
+	}
+	stored, err := store.SaleCoverage(receipt.ID)
+	if err != nil || stored.CoveredCents != 1600 || stored.CopayCents != 400 {
+		t.Fatalf("stored sale coverage = %+v, err = %v", stored, err)
 	}
 }
