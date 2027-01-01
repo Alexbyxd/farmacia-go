@@ -167,6 +167,11 @@ func (s *Store) Sell(sale farmacia.Sale) (farmacia.Sale, error) {
 			sale.CustomerName = customer.Name
 		}
 
+		plan, err := prepareStage3Sale(tx, &sale)
+		if err != nil {
+			return err
+		}
+
 		var lotModels []lotModel
 		if err := tx.Where("branch_id = ?", sale.BranchID).
 			Order("product_id, expires_on, batch_number, id").Find(&lotModels).Error; err != nil {
@@ -228,6 +233,63 @@ func (s *Store) Sell(sale farmacia.Sale) (farmacia.Sale, error) {
 			payment.ID = paymentModel.ID
 			confirmed.Payments[i] = payment
 		}
+		if sale.Coverage != nil {
+			coverageModel := saleCoverageModel{
+				SaleID: model.ID, PolicyID: sale.Coverage.PolicyID,
+				CoveredCents: sale.Coverage.CoveredCents, CopayCents: sale.Coverage.CopayCents,
+				AuthorizationNumber: sale.Coverage.AuthorizationNumber,
+			}
+			if err := tx.Create(&coverageModel).Error; err != nil {
+				return err
+			}
+			coverage := saleCoverageFromModel(coverageModel)
+			confirmed.Coverage = &coverage
+		}
+		if plan.prescription != nil && len(plan.requiredProducts) > 0 {
+			kind := string(plan.prescription.Kind)
+			var maxFolio int
+			if err := tx.Raw(`
+				SELECT COALESCE(MAX(d.folio), 0)
+				FROM dispensings d
+				JOIN prescriptions p ON p.id = d.prescription_id
+				WHERE p.kind = ?`, kind).Row().Scan(&maxFolio); err != nil {
+				return err
+			}
+			nextFolio := maxFolio
+			for _, line := range confirmed.Lines {
+				if !plan.requiredProducts[line.ProductID] {
+					continue
+				}
+				nextFolio++
+				dispensingModel := dispensingModel{
+					PrescriptionID: plan.prescription.ID, SaleID: model.ID,
+					ProductID: line.ProductID, LotID: line.LotID, Quantity: line.Quantity,
+					Folio: nextFolio, DispensedBy: int64Ptr(prepared.UserID),
+					At: formatTimestamp(prepared.SoldAt),
+				}
+				if err := tx.Create(&dispensingModel).Error; err != nil {
+					return err
+				}
+			}
+			for itemKey, quantity := range plan.itemAdditions {
+				if itemKey <= 0 {
+					// Pure-domain item ids are always persisted in storage.
+					return fmt.Errorf("prescription item id missing for prescription %d", plan.prescription.ID)
+				}
+				if err := tx.Model(&prescriptionItemModel{}).Where("id = ?", itemKey).
+					Update("quantity_dispensed", gorm.Expr("quantity_dispensed + ?", quantity)).Error; err != nil {
+					return err
+				}
+			}
+			if plan.retainPrescription {
+				if err := tx.Model(&prescriptionModel{}).
+					Where("id = ?", plan.prescription.ID).
+					Update("retenida", true).Error; err != nil {
+					return err
+				}
+			}
+			confirmed.PrescriptionID = plan.prescription.ID
+		}
 		result = confirmed
 		return nil
 	})
@@ -270,7 +332,29 @@ func (s *Store) saleWithDetails(m saleModel) (farmacia.Sale, error) {
 	for _, pm := range paymentModels {
 		sale.Payments = append(sale.Payments, paymentFromModel(pm))
 	}
+	var coverageModels []saleCoverageModel
+	if err := s.db.Where("sale_id = ?", m.ID).Order("id").Find(&coverageModels).Error; err != nil {
+		return farmacia.Sale{}, err
+	}
+	if len(coverageModels) > 0 {
+		coverage := saleCoverageFromModel(coverageModels[0])
+		sale.Coverage = &coverage
+	}
+	var firstDispensing dispensingModel
+	if err := s.db.Where("sale_id = ?", m.ID).Order("id").First(&firstDispensing).Error; err == nil {
+		sale.PrescriptionID = firstDispensing.PrescriptionID
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return farmacia.Sale{}, err
+	}
 	return sale, nil
+}
+
+// SellWithPrescription is Sell with a prescription id and optional coverage
+// in the same transaction. A sale whose products require a prescription must
+// carry one; archivada and valorada prescriptions are retained, dispensings
+// are numbered by prescription kind and coverage is applied to the total.
+func (s *Store) SellWithPrescription(sale farmacia.Sale) (farmacia.Sale, error) {
+	return s.Sell(sale)
 }
 
 // Sales returns every sale with its lines and payments ordered by id.

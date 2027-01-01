@@ -132,6 +132,8 @@ type Sale struct {
 	CustomerName      string
 	Lines             []SaleLine
 	Payments          []Payment
+	PrescriptionID    int64
+	Coverage          *SaleCoverage
 }
 
 // validateSaleHeader validates the fields shared by a sale request and a
@@ -246,7 +248,50 @@ func finalizeSale(s Sale) (Sale, error) {
 	if paid != total {
 		return Sale{}, fmt.Errorf("%w: paid %d, total %d", ErrPaymentsMismatch, paid, total)
 	}
+	if s.Coverage != nil {
+		c := *s.Coverage
+		if c.PolicyID <= 0 {
+			return Sale{}, ErrPolicyRequired
+		}
+		if c.CoveredCents < 0 || c.CopayCents < 0 {
+			return Sale{}, ErrNegativeAmount
+		}
+		if c.CoveredCents > total || c.CopayCents > total || c.CoveredCents+c.CopayCents > total {
+			return Sale{}, ErrCoverageExceedsTotal
+		}
+		if c.CoveredCents+c.CopayCents != total {
+			switch {
+			case c.CopayCents == 0:
+				c.CopayCents = total - c.CoveredCents
+			case c.CoveredCents == 0:
+				c.CoveredCents = total - c.CopayCents
+			default:
+				return Sale{}, ErrCoverageMismatch
+			}
+		}
+		var coveragePaid int64
+		for _, payment := range s.Payments {
+			if payment.Method == PaymentCoverage {
+				coveragePaid += payment.AmountCents
+			}
+		}
+		if coveragePaid != c.CoveredCents {
+			return Sale{}, fmt.Errorf("%w: coverage payment %d, covered %d",
+				ErrCoveragePaymentMismatch, coveragePaid, c.CoveredCents)
+		}
+		s.Coverage = &c
+	}
 	return s, nil
+}
+
+// SaleRequestTotalCents is the expected total of a sale request before FEFO
+// allocation: each line's quantity times unit price minus its discount.
+func SaleRequestTotalCents(s Sale) int64 {
+	var total int64
+	for _, line := range s.Lines {
+		total += int64(line.Quantity)*line.UnitPriceCents - line.DiscountCents
+	}
+	return total
 }
 
 // NewSale validates a finished sale whose lines already name their lots, and
