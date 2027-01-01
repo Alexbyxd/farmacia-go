@@ -2,164 +2,100 @@ package farmacia
 
 import (
 	"errors"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 )
 
-func date(y int, m time.Month, d int) time.Time {
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-}
-
-func TestStockAvailable(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 3, 31), Quantity: 10},
-		{ID: 2, ProductCode: "A", Batch: "L-2", Expires: date(2026, 12, 31), Quantity: 5},
-		{ID: 3, ProductCode: "A", Batch: "L-3", Expires: date(2026, 1, 1), Quantity: 7},
-		{ID: 4, ProductCode: "B", Batch: "L-4", Expires: date(2027, 3, 31), Quantity: 99},
-	})
-
+func TestMovementKindsAndSigns(t *testing.T) {
 	tests := []struct {
-		name    string
-		product string
-		at      time.Time
-		want    int
+		kind     MovementKind
+		wantSign int
 	}{
-		{name: "counts the live lots of the product", product: "A", at: date(2026, 6, 1), want: 15},
-		{name: "an expired lot stops counting", product: "A", at: date(2027, 1, 15), want: 10},
-		{name: "other products are not counted", product: "B", at: date(2026, 6, 1), want: 99},
-		{name: "unknown product", product: "Z", at: date(2026, 6, 1), want: 0},
+		{MovementReceipt, 1},
+		{MovementSaleReturn, 1},
+		{MovementAdjustmentIn, 1},
+		{MovementTransferIn, 1},
+		{MovementSale, -1},
+		{MovementSupplierReturn, -1},
+		{MovementAdjustmentOut, -1},
+		{MovementTransferOut, -1},
+		{MovementExpiryWriteoff, -1},
+		{MovementDamage, -1},
+		{MovementKind("unknown"), 0},
+		{MovementKind(""), 0},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stock.Available(tt.product, tt.at); got != tt.want {
-				t.Errorf("Available(%q, %v) = %d, want %d", tt.product, tt.at, got, tt.want)
+		t.Run(string(tt.kind), func(t *testing.T) {
+			if got := tt.kind.Sign(); got != tt.wantSign {
+				t.Errorf("Sign() = %d, want %d", got, tt.wantSign)
+			}
+			if got := tt.kind.Valid(); got != (tt.wantSign != 0) {
+				t.Errorf("Valid() = %v, want %v", got, tt.wantSign != 0)
 			}
 		})
 	}
 }
 
-func TestStockTakeFEFO(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 3, 31), Quantity: 10},
-		{ID: 2, ProductCode: "A", Batch: "L-2", Expires: date(2026, 9, 30), Quantity: 4},
-		{ID: 3, ProductCode: "B", Batch: "L-3", Expires: date(2026, 5, 1), Quantity: 50},
-	})
-
-	got, err := stock.Take("A", 6, date(2026, 6, 1))
-	if err != nil {
-		t.Fatalf("Take() error = %v, want nil", err)
+func TestNewMovement(t *testing.T) {
+	at := date(2026, 6, 1)
+	valid := StockMovement{LotID: 1, BranchID: 1, Kind: MovementReceipt, Quantity: 5, At: at}
+	tests := []struct {
+		name    string
+		mutate  func(*StockMovement)
+		wantErr error
+	}{
+		{name: "valid inbound"},
+		{name: "valid outbound", mutate: func(m *StockMovement) { m.Kind, m.Quantity = MovementSale, -2 }},
+		{name: "missing lot", mutate: func(m *StockMovement) { m.LotID = 0 }, wantErr: ErrLotRequired},
+		{name: "missing branch", mutate: func(m *StockMovement) { m.BranchID = 0 }, wantErr: ErrBranchRequired},
+		{name: "invalid kind", mutate: func(m *StockMovement) { m.Kind = "transfer" }, wantErr: ErrInvalidMovementKind},
+		{name: "zero quantity", mutate: func(m *StockMovement) { m.Quantity = 0 }, wantErr: ErrQuantityZero},
+		{name: "positive outbound", mutate: func(m *StockMovement) { m.Kind, m.Quantity = MovementSale, 1 }, wantErr: ErrInvalidMovementSign},
+		{name: "negative inbound", mutate: func(m *StockMovement) { m.Kind, m.Quantity = MovementReceipt, -1 }, wantErr: ErrInvalidMovementSign},
+		{name: "missing date", mutate: func(m *StockMovement) { m.At = time.Time{} }, wantErr: ErrDateRequired},
 	}
-
-	want := []Allocation{{LotID: 2, Quantity: 4}, {LotID: 1, Quantity: 2}}
-	if !slices.Equal(got, want) {
-		t.Errorf("Take() = %v, want %v", got, want)
-	}
-	if left := stock.Available("A", date(2026, 6, 1)); left != 8 {
-		t.Errorf("Available() after Take() = %d, want 8", left)
-	}
-}
-
-func TestStockTakeSkipsExpiredLots(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2026, 1, 1), Quantity: 100},
-		{ID: 2, ProductCode: "A", Batch: "L-2", Expires: date(2027, 1, 1), Quantity: 5},
-	})
-
-	got, err := stock.Take("A", 5, date(2026, 6, 1))
-	if err != nil {
-		t.Fatalf("Take() error = %v, want nil", err)
-	}
-	if want := []Allocation{{LotID: 2, Quantity: 5}}; !slices.Equal(got, want) {
-		t.Errorf("Take() = %v, want %v", got, want)
-	}
-	if left := stock.Available("A", date(2026, 6, 1)); left != 0 {
-		t.Errorf("Available() after Take() = %d, want 0", left)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := valid
+			if tt.mutate != nil {
+				tt.mutate(&m)
+			}
+			_, err := NewMovement(m)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NewMovement() error = %v, want %v", err, tt.wantErr)
+			}
+		})
 	}
 }
 
-func TestStockTakeInsufficientLeavesStockUnchanged(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 1, 1), Quantity: 5},
-		{ID: 2, ProductCode: "A", Batch: "L-2", Expires: date(2027, 6, 1), Quantity: 2},
-	})
-
-	got, err := stock.Take("A", 8, date(2026, 6, 1))
-	if !errors.Is(err, ErrInsufficientStock) {
-		t.Fatalf("Take() error = %v, want %v", err, ErrInsufficientStock)
+func TestNextQuantityOnHand(t *testing.T) {
+	tests := []struct {
+		name    string
+		current int
+		kind    MovementKind
+		delta   int
+		want    int
+		wantErr error
+	}{
+		{name: "receipt adds", current: 5, kind: MovementReceipt, delta: 3, want: 8},
+		{name: "sale subtracts", current: 5, kind: MovementSale, delta: -2, want: 3},
+		{name: "can reach zero", current: 5, kind: MovementAdjustmentOut, delta: -5, want: 0},
+		{name: "cannot go negative", current: 5, kind: MovementSale, delta: -6, want: 5, wantErr: ErrInsufficientStock},
+		{name: "negative current rejected", current: -1, kind: MovementReceipt, delta: 2, want: -1, wantErr: ErrNegativeStock},
+		{name: "zero delta rejected", current: 5, kind: MovementReceipt, delta: 0, want: 5, wantErr: ErrQuantityZero},
+		{name: "wrong sign rejected", current: 5, kind: MovementSale, delta: 2, want: 5, wantErr: ErrInvalidMovementSign},
+		{name: "unknown kind rejected", current: 5, kind: "other", delta: 2, want: 5, wantErr: ErrInvalidMovementKind},
 	}
-	if got != nil {
-		t.Errorf("Take() = %v, want no allocations", got)
-	}
-	if !strings.Contains(err.Error(), `"A"`) {
-		t.Errorf("error %q should name the product", err)
-	}
-	if left := stock.Available("A", date(2026, 6, 1)); left != 7 {
-		t.Errorf("Available() after failed Take() = %d, want 7", left)
-	}
-	for _, l := range stock.Lots() {
-		if l.ID == 1 && l.Quantity != 5 || l.ID == 2 && l.Quantity != 2 {
-			t.Errorf("lot %d changed to %d units after a failed Take()", l.ID, l.Quantity)
-		}
-	}
-}
-
-func TestStockTakeRejectsNonPositiveQuantity(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 1, 1), Quantity: 5},
-	})
-
-	for _, units := range []int{0, -3} {
-		if _, err := stock.Take("A", units, date(2026, 6, 1)); !errors.Is(err, ErrQuantityNotPositive) {
-			t.Errorf("Take(%d) error = %v, want %v", units, err, ErrQuantityNotPositive)
-		}
-	}
-	if left := stock.Available("A", date(2026, 6, 1)); left != 5 {
-		t.Errorf("Available() after rejected Take() = %d, want 5", left)
-	}
-}
-
-func TestStockReceive(t *testing.T) {
-	stock := NewStock([]Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 3, 31), Quantity: 10},
-	})
-
-	// The same lot arriving again adds up on the lot already on hand.
-	if err := stock.Receive(Lot{ID: 9, ProductCode: "A", Batch: "L-1", Expires: date(2027, 3, 31), Quantity: 5}); err != nil {
-		t.Fatalf("Receive() error = %v, want nil", err)
-	}
-	if got := stock.Available("A", date(2026, 6, 1)); got != 15 {
-		t.Errorf("Available() after receiving the same lot = %d, want 15", got)
-	}
-	if got := len(stock.Lots()); got != 1 {
-		t.Errorf("len(Lots()) after receiving the same lot = %d, want 1", got)
-	}
-
-	// Another batch is a new lot.
-	if err := stock.Receive(Lot{ID: 2, ProductCode: "A", Batch: "L-2", Expires: date(2027, 3, 31), Quantity: 20}); err != nil {
-		t.Fatalf("Receive() error = %v, want nil", err)
-	}
-	if got := len(stock.Lots()); got != 2 {
-		t.Errorf("len(Lots()) after a new batch = %d, want 2", got)
-	}
-
-	// Zero units is refused.
-	if err := stock.Receive(Lot{ID: 3, ProductCode: "A", Batch: "L-3", Expires: date(2027, 3, 31)}); !errors.Is(err, ErrQuantityNotPositive) {
-		t.Errorf("Receive() with zero units error = %v, want %v", err, ErrQuantityNotPositive)
-	}
-}
-
-func TestNewStockCopiesTheSlice(t *testing.T) {
-	lots := []Lot{
-		{ID: 1, ProductCode: "A", Batch: "L-1", Expires: date(2027, 3, 31), Quantity: 10},
-	}
-
-	stock := NewStock(lots)
-	lots[0].Quantity = 999
-
-	if got := stock.Available("A", date(2026, 6, 1)); got != 10 {
-		t.Errorf("Available() after the caller changed its slice = %d, want 10", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := StockMovement{LotID: 1, Kind: tt.kind, Quantity: tt.delta}
+			got, err := m.NextQuantityOnHand(tt.current)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NextQuantityOnHand() error = %v, want %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("NextQuantityOnHand() = %d, want %d", got, tt.want)
+			}
+		})
 	}
 }

@@ -10,12 +10,13 @@ import (
 	"farmacia-go/internal/farmacia"
 )
 
-// productRow is one product with its current stock and its real lots, ready
-// for the list and the detail dialog.
+// productRow is one product with its current price, stock and real lots,
+// ready for the list and the detail dialog.
 type productRow struct {
-	Product farmacia.Product
-	Stock   int
-	Lots    []farmacia.Lot
+	Product    farmacia.Product
+	PriceCents int64
+	Stock      int
+	Lots       []farmacia.Lot
 }
 
 // catalogFilters is the filter, sort and paging state of the product list.
@@ -38,24 +39,33 @@ type catalogResult struct {
 	Last      int
 }
 
-// buildProductRows joins products with their lots. Stock counts only the units
-// of lots that are not expired today; every real lot stays for the detail.
-func buildProductRows(products []farmacia.Product, lots []farmacia.Lot, now time.Time) []productRow {
-	byProduct := make(map[string][]farmacia.Lot, len(products))
+// buildProductRows joins products with their lots and price history. Stock
+// counts only active lots that are not expired today; every real lot stays for
+// the detail.
+func buildProductRows(products []farmacia.Product, lots []farmacia.Lot, prices []farmacia.Price, now time.Time) []productRow {
+	lotsByProduct := make(map[int64][]farmacia.Lot, len(products))
 	for _, lot := range lots {
-		byProduct[lot.ProductCode] = append(byProduct[lot.ProductCode], lot)
+		lotsByProduct[lot.ProductID] = append(lotsByProduct[lot.ProductID], lot)
+	}
+	pricesByProduct := make(map[int64][]farmacia.Price, len(products))
+	for _, price := range prices {
+		pricesByProduct[price.ProductID] = append(pricesByProduct[price.ProductID], price)
 	}
 
 	rows := make([]productRow, 0, len(products))
 	for _, product := range products {
-		productLots := slices.Clone(byProduct[product.Code])
+		productLots := slices.Clone(lotsByProduct[product.ID])
 		stock := 0
 		for _, lot := range productLots {
-			if !lot.Expired(now) {
-				stock += lot.Quantity
+			if (lot.Status == "" || lot.Status == farmacia.LotActive) && !lot.Expired(now) {
+				stock += lot.QuantityOnHand
 			}
 		}
-		rows = append(rows, productRow{Product: product, Stock: stock, Lots: productLots})
+		var unitPrice int64
+		if current, ok := farmacia.CurrentPrice(pricesByProduct[product.ID]); ok {
+			unitPrice = current.PriceCents
+		}
+		rows = append(rows, productRow{Product: product, PriceCents: unitPrice, Stock: stock, Lots: productLots})
 	}
 	return rows
 }
@@ -122,7 +132,7 @@ func sortRows(rows []productRow, by string) {
 				return c
 			}
 		case "price":
-			if c := cmp.Compare(a.Product.PriceCents, b.Product.PriceCents); c != 0 {
+			if c := cmp.Compare(a.PriceCents, b.PriceCents); c != 0 {
 				return c
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"farmacia-go/internal/farmacia"
 	"farmacia-go/internal/storage"
@@ -20,8 +21,8 @@ type productForm struct {
 	PackSize string // "20"
 }
 
-// saveProduct validates the form, stores the product, reloads products and
-// lots, clears the form and returns to the list.
+// saveProduct validates the form, stores the product and its price history,
+// reloads products, lots and prices, clears the form and returns to the list.
 func (m *productsModel) saveProduct(p productForm) error {
 	cents, err := parsePesosToCents(p.Price)
 	if err != nil {
@@ -31,12 +32,30 @@ func (m *productsModel) saveProduct(p productForm) error {
 	if err != nil {
 		return fmt.Errorf("unidades por caja inválidas: %q", p.PackSize)
 	}
-	product, err := farmacia.NewProduct(p.Code, p.Name, cents, packSize)
+	product, err := farmacia.NewProduct(farmacia.Product{
+		Code:             p.Code,
+		Name:             p.Name,
+		PackSize:         packSize,
+		DispenseCategory: farmacia.DispenseOTC,
+		IsActive:         true,
+	})
 	if err != nil {
 		return errors.New(userMessage(err))
 	}
-	if err := m.store.SaveProduct(product); err != nil {
-		return err
+	saved, err := m.store.SaveProduct(product)
+	if err != nil {
+		return errors.New(userMessage(err))
+	}
+	price, err := farmacia.NewPrice(farmacia.Price{
+		ProductID:  saved.ID,
+		PriceCents: cents,
+		ValidFrom:  time.Now().UTC(),
+	})
+	if err != nil {
+		return errors.New(userMessage(err))
+	}
+	if _, err := m.store.AddPrice(price); err != nil {
+		return errors.New(userMessage(err))
 	}
 	if err := reloadCatalog(m.store, m); err != nil {
 		return err
@@ -69,7 +88,7 @@ func (m *productsModel) deleteProduct() error {
 	return nil
 }
 
-// reloadCatalog reads products and lots again and updates the list model.
+// reloadCatalog reads products, lots and prices again and updates the list model.
 func reloadCatalog(store *storage.Store, m *productsModel) error {
 	products, err := store.Products()
 	if err != nil {
@@ -79,7 +98,11 @@ func reloadCatalog(store *storage.Store, m *productsModel) error {
 	if err != nil {
 		return err
 	}
-	m.data.Set(catalogData{Products: products, Lots: lots})
+	prices, err := store.Prices()
+	if err != nil {
+		return err
+	}
+	m.data.Set(catalogData{Products: products, Lots: lots, Prices: prices})
 	return nil
 }
 

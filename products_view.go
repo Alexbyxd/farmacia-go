@@ -41,10 +41,11 @@ const (
 	colActionsWidth = 204.0
 )
 
-// catalogData is the loaded catalogue: products and all their lots.
+// catalogData is the loaded catalogue: products, their lots and price history.
 type catalogData struct {
 	Products []farmacia.Product
 	Lots     []farmacia.Lot
+	Prices   []farmacia.Price
 }
 
 // productsModel holds the observable state of the Productos section.
@@ -81,10 +82,10 @@ type productsModel struct {
 }
 
 // newProductsModel builds the list state from the loaded catalogue.
-func newProductsModel(store *storage.Store, products []farmacia.Product, lots []farmacia.Lot) *productsModel {
+func newProductsModel(store *storage.Store, products []farmacia.Product, lots []farmacia.Lot, prices []farmacia.Price) *productsModel {
 	m := &productsModel{
 		store:        store,
-		data:         fluidui.NewProperty(catalogData{Products: products, Lots: lots}),
+		data:         fluidui.NewProperty(catalogData{Products: products, Lots: lots, Prices: prices}),
 		rows:         fluidui.NewProperty([]productRow{}),
 		search:       fluidui.NewProperty(""),
 		pack:         fluidui.NewProperty(packAllFilter),
@@ -128,7 +129,7 @@ func (m *productsModel) filtersChanged() {
 // every text and control around the table.
 func (m *productsModel) applyFilters() {
 	data := m.data.Get()
-	rows := buildProductRows(data.Products, data.Lots, time.Now())
+	rows := buildProductRows(data.Products, data.Lots, data.Prices, time.Now())
 	packFilter := m.pack.Get()
 	if packFilter == packAllFilter {
 		packFilter = ""
@@ -191,22 +192,22 @@ func (m *productsModel) openNewForm() {
 	m.mode.Set(productFormPage)
 }
 
-func (m *productsModel) startEdit(product farmacia.Product) {
+func (m *productsModel) startEdit(row productRow) {
 	m.editing.Set(true)
 	m.form.Set(productForm{
-		Code:     product.Code,
-		Name:     product.Name,
-		Price:    formatCentsToPesos(product.PriceCents),
-		PackSize: strconv.Itoa(product.PackSize),
+		Code:     row.Product.Code,
+		Name:     row.Product.Name,
+		Price:    formatCentsToPesos(row.PriceCents),
+		PackSize: strconv.Itoa(row.Product.PackSize),
 	})
 	m.mode.Set(productFormPage)
 }
 
 func (m *productsModel) editFromFicha() {
-	product := m.ficha.Get().Product
+	row := m.ficha.Get()
 	m.fichaOpen.Set(false)
-	if product.Code != "" {
-		m.startEdit(product)
+	if row.Product.Code != "" {
+		m.startEdit(row)
 	}
 }
 
@@ -360,14 +361,14 @@ func productListRow(m *productsModel, row productRow) fluidui.Element {
 		Width(fluidui.Px(colStockWidth)).NoShrink().Padding(0, 10)
 
 	actions := fluidui.FlexRow(
-		rowActionButton("product-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(product) }),
+		rowActionButton("product-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(row) }),
 		rowActionButton("product-delete", "Eliminar", lucide.Trash, true, func() { m.askDelete(product) }),
 	).Gap(6).Justify(fluidui.JustifyEnd).Width(fluidui.Px(colActionsWidth)).NoShrink().Padding(0, 10)
 
 	return fluidui.FlexRow(
 		fluidui.Text(product.Code).FontSize(12).Muted().Width(fluidui.Px(colCodeWidth)).NoShrink().Padding(0, 10),
 		nameCell,
-		fluidui.Text(formatPesos(product.PriceCents)).Weight(600).TextAlign(fluidui.TextAlignEnd).
+		fluidui.Text(formatPesos(row.PriceCents)).Weight(600).TextAlign(fluidui.TextAlignEnd).
 			Width(fluidui.Px(colPriceWidth)).NoShrink().Padding(0, 10),
 		fluidui.Text(fmt.Sprintf("caja x%d", product.PackSize)).FontSize(12).Muted().
 			Width(fluidui.Px(colPackWidth)).NoShrink().Padding(0, 10),
@@ -600,8 +601,10 @@ func productDetailDialog(m *productsModel) fluidui.Element {
 		return row.Product.Name
 	})
 	code := fluidui.Computed(m.ficha, func(row productRow) string { return row.Product.Code })
-	unitPrice := fluidui.Computed(m.ficha, func(row productRow) string { return formatPesos(row.Product.PriceCents) })
-	boxPrice := fluidui.Computed(m.ficha, func(row productRow) string { return formatPesos(row.Product.BoxPriceCents()) })
+	unitPrice := fluidui.Computed(m.ficha, func(row productRow) string { return formatPesos(row.PriceCents) })
+	boxPrice := fluidui.Computed(m.ficha, func(row productRow) string {
+		return formatPesos(row.PriceCents * int64(row.Product.PackSize))
+	})
 	presentation := fluidui.Computed(m.ficha, func(row productRow) string {
 		return fmt.Sprintf("caja x%d", row.Product.PackSize)
 	})
@@ -611,9 +614,9 @@ func productDetailDialog(m *productsModel) fluidui.Element {
 
 	lots := fluidui.List(m.fichaLots, func(lot farmacia.Lot) fluidui.Element {
 		return fluidui.FlexRow(
-			fluidui.Text(lot.Batch).FontSize(12).Grow(1).Basis(fluidui.Px(0)),
-			fluidui.Text(lotExpiryLabel(lot.Expires)).FontSize(12).Width(fluidui.Px(110)).NoShrink(),
-			fluidui.Text(fmt.Sprintf("%d u.", lot.Quantity)).FontSize(12).
+			fluidui.Text(lot.BatchNumber).FontSize(12).Grow(1).Basis(fluidui.Px(0)),
+			fluidui.Text(lotExpiryLabel(lot.ExpiresOn)).FontSize(12).Width(fluidui.Px(110)).NoShrink(),
+			fluidui.Text(fmt.Sprintf("%d u.", lot.QuantityOnHand)).FontSize(12).
 				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(90)).NoShrink(),
 		).Gap(8).Align(fluidui.AlignCenter).Padding(4, 0).Fluid()
 	}).Key(func(lot farmacia.Lot) string { return strconv.FormatInt(lot.ID, 10) }).

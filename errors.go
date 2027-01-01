@@ -20,6 +20,8 @@ func userMessage(err error) string {
 		{farmacia.ErrNameRequired, "El nombre es obligatorio."},
 		{farmacia.ErrNegativePrice, "El precio no puede ser negativo."},
 		{farmacia.ErrInvalidPackSize, "Las unidades por caja deben ser al menos 1."},
+		{farmacia.ErrInvalidDispenseCategory, "La categoría de expendio no es válida."},
+		{farmacia.ErrNegativeMinStock, "El stock mínimo no puede ser negativo."},
 		{storage.ErrNotFound, "El producto ya no existe."},
 	}
 	for _, m := range messages {
