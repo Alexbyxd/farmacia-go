@@ -214,12 +214,22 @@ func loadCatalog(store *storage.Store) (catalogData, error) {
 	if err != nil {
 		return catalogData{}, err
 	}
+	suppliers, err := store.Suppliers()
+	if err != nil {
+		return catalogData{}, err
+	}
+	receipts, err := store.PurchaseReceipts()
+	if err != nil {
+		return catalogData{}, err
+	}
 	return catalogData{
 		Products:     products,
 		Lots:         lots,
 		Prices:       prices,
 		Branches:     branches,
 		Laboratories: laboratories,
+		Suppliers:    suppliers,
+		Receipts:     receipts,
 	}, nil
 }
 

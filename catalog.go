@@ -20,6 +20,8 @@ type catalogData struct {
 	Prices       []farmacia.Price
 	Branches     []farmacia.Branch
 	Laboratories []farmacia.Laboratory
+	Suppliers    []farmacia.Supplier
+	Receipts     []farmacia.PurchaseReceipt
 }
 
 // productRow is one product with its current price, branch stock, real lots
@@ -346,6 +348,24 @@ func branchNames(branches []farmacia.Branch) map[int64]string {
 	names := make(map[int64]string, len(branches))
 	for _, branch := range branches {
 		names[branch.ID] = branch.Name
+	}
+	return names
+}
+
+// productNames indexes products by id for display in receipts and lots.
+func productNames(products []farmacia.Product) map[int64]string {
+	names := make(map[int64]string, len(products))
+	for _, product := range products {
+		names[product.ID] = product.Name
+	}
+	return names
+}
+
+// supplierNames indexes suppliers by id for display.
+func supplierNames(suppliers []farmacia.Supplier) map[int64]string {
+	names := make(map[int64]string, len(suppliers))
+	for _, supplier := range suppliers {
+		names[supplier.ID] = supplier.Name
 	}
 	return names
 }

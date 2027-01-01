@@ -179,7 +179,11 @@ func (m *productsModel) applyFilters() {
 	m.rows.Set(res.Rows)
 	m.countText.Set(fmt.Sprintf("Mostrando %d de %d", res.Matches, res.Total))
 	if res.Matches == 0 {
-		m.pagerInfo.Set("Ningún producto coincide con el filtro")
+		if strings.TrimSpace(m.search.Get()) == "" {
+			m.pagerInfo.Set("Sin productos cargados")
+		} else {
+			m.pagerInfo.Set("Ningún producto coincide con el filtro")
+		}
 	} else {
 		m.pagerInfo.Set(fmt.Sprintf("Mostrando %d–%d de %d productos", res.First, res.Last, res.Matches))
 	}
@@ -569,8 +573,12 @@ func rowActionPalette(t fluidui.Theme, remove, hovered bool) (bg, border, ink co
 
 func productEmptyState(m *productsModel) fluidui.Element {
 	message := fluidui.Computed(m.emptyQuery, func(query string) string {
+		if query == "" {
+			return "Todavía no hay productos cargados. Creá el primero con «Nuevo producto»."
+		}
 		return fmt.Sprintf("No encontramos productos para «%s». Probá con otro nombre o código.", query)
 	})
+	hasQuery := fluidui.Computed(m.emptyQuery, func(query string) bool { return query != "" })
 	return fluidui.FlexColumn(
 		fluidui.NewIcon(lucide.Search, fluidui.IconOptions{Color: fluidui.ColorMutedForeground}),
 		fluidui.Text("").BindText(message).FontSize(13).Muted().TextAlign(fluidui.TextAlignCenter),
@@ -578,7 +586,7 @@ func productEmptyState(m *productsModel) fluidui.Element {
 			Variant: fluidui.Outline,
 			Icons:   fluidui.IconSlots{Leading: lucide.X},
 			OnClick: m.clearFilters,
-		}).ID(productClearID),
+		}).ID(productClearID).BindVisible(hasQuery),
 	).Center().Gap(8).Padding(32).Grow(1)
 }
 

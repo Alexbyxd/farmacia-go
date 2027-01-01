@@ -1,35 +1,79 @@
 package main
 
 import (
+	"farmacia-go/internal/storage"
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 )
 
+const (
+	pageProducts  = "products"
+	pageBranches  = "branches"
+	pageSuppliers = "suppliers"
+	pageSales     = "sales"
+	pagePurchases = "purchase"
+)
+
+// appModels bundles the screen models that share one catalogue and store.
+type appModels struct {
+	products  *productsModel
+	branches  *branchesModel
+	suppliers *suppliersModel
+	purchases *purchasesModel
+}
+
+// newAppModels builds every screen model over the same shared catalogue.
+func newAppModels(store *storage.Store, data catalogData) *appModels {
+	products := newProductsModel(store, data)
+	return &appModels{
+		products:  products,
+		branches:  newBranchesModel(store, products),
+		suppliers: newSuppliersModel(store, products),
+		purchases: newPurchasesModel(store, products),
+	}
+}
+
 // appContent builds the window: a sidebar on the left and one page at a time.
-func appContent(model *productsModel, shell *appShell) fluidui.Element {
+func appContent(models *appModels, shell *appShell) fluidui.Element {
 	pages := fluidui.Pages(shell.nav).
-		Page("products", productsPage(model)).
-		Page("sales", comingSoon("Ventas")).
-		Page("purchase", comingSoon("Compras")).
+		Page(pageProducts, productsPage(models.products)).
+		Page(pageBranches, branchesPage(models.branches)).
+		Page(pageSuppliers, suppliersPage(models.suppliers)).
+		Page(pageSales, comingSoon("Ventas")).
+		Page(pagePurchases, purchasesPage(models.purchases)).
 		Grow(1)
 
 	return fluidui.FlexRow(
-		sidebar(shell, model),
+		sidebar(shell, models),
 		fluidui.FlexColumn(
-			topBar(),
+			topBar(shell),
 			pages,
 		).Grow(1).Background(fluidui.Solid(fluidui.ColorCard)).MinHeight(fluidui.Px(0)),
 	).Fill()
 }
 
-func topBar() fluidui.Element {
+func topBar(shell *appShell) fluidui.Element {
+	title := fluidui.Computed(shell.nav, func(page string) string {
+		switch page {
+		case pageBranches:
+			return "Organización · Sucursales"
+		case pageSuppliers:
+			return "Organización · Proveedores"
+		case pageSales:
+			return "Ventas"
+		case pagePurchases:
+			return "Compras · Recepción de compra"
+		default:
+			return "Catálogo · Productos"
+		}
+	})
 	return fluidui.FlexColumn(
 		fluidui.FlexRow(
 			fluidui.NewIcon(lucide.LayoutDashboard, fluidui.IconOptions{
 				Color:       fluidui.ColorMutedForeground,
 				StrokeWidth: 1.75,
 			}).Size(16, 16),
-			fluidui.Text("Catálogo · Productos").FontSize(12).Muted(),
+			fluidui.Text("").BindText(title).FontSize(12).Muted(),
 		).Gap(6).Align(fluidui.AlignCenter).Padding(12, 20),
 		fluidui.NewSeparator(),
 	).NoShrink()
