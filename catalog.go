@@ -15,13 +15,18 @@ import (
 // catalogData is the loaded catalogue: products, their lots, price history,
 // branches and laboratories.
 type catalogData struct {
-	Products     []farmacia.Product
-	Lots         []farmacia.Lot
-	Prices       []farmacia.Price
-	Branches     []farmacia.Branch
-	Laboratories []farmacia.Laboratory
-	Suppliers    []farmacia.Supplier
-	Receipts     []farmacia.PurchaseReceipt
+	Products      []farmacia.Product
+	Lots          []farmacia.Lot
+	Prices        []farmacia.Price
+	Branches      []farmacia.Branch
+	Laboratories  []farmacia.Laboratory
+	Suppliers     []farmacia.Supplier
+	Receipts      []farmacia.PurchaseReceipt
+	Customers     []farmacia.Customer
+	PointsOfSale  []farmacia.PointOfSale
+	CashSessions  []farmacia.CashSession
+	CashMovements []farmacia.CashMovement
+	Sales         []farmacia.Sale
 }
 
 // productRow is one product with its current price, branch stock, real lots

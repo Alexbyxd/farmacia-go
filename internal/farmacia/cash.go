@@ -24,8 +24,9 @@ func ParseCashSessionStatus(text string) (CashSessionStatus, error) {
 	return s, nil
 }
 
-// CashSession is one shift at a point of sale. ClosingCents stores the
-// expected cash in the drawer when the shift closes.
+// CashSession is one shift at a point of sale. ClosingCents records the
+// drawer total when the shift closes: the expected total from
+// CloseCashSession, or the counted total from CloseCashSessionCounted.
 type CashSession struct {
 	ID            int64
 	PointOfSaleID int64

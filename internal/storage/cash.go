@@ -171,6 +171,21 @@ func (s *Store) CashMovementsBySession(sessionID int64) ([]farmacia.CashMovement
 // from its opening float, manual cash movements and completed cash sales, and
 // stores that total in closing_cents.
 func (s *Store) CloseCashSession(sessionID, closedBy int64, at time.Time) (farmacia.CashSession, error) {
+	return s.closeCashSession(sessionID, closedBy, at, nil)
+}
+
+// CloseCashSessionCounted closes an open shift against the amount physically
+// counted in the drawer. When the counted amount differs from the expected
+// total, it appends a cash_movements adjustment for the difference so the
+// ledger explains it, then stores the counted amount in closing_cents.
+func (s *Store) CloseCashSessionCounted(sessionID, closedBy int64, at time.Time, countedCents int64) (farmacia.CashSession, error) {
+	if countedCents < 0 {
+		return farmacia.CashSession{}, farmacia.ErrNegativeAmount
+	}
+	return s.closeCashSession(sessionID, closedBy, at, &countedCents)
+}
+
+func (s *Store) closeCashSession(sessionID, closedBy int64, at time.Time, countedCents *int64) (farmacia.CashSession, error) {
 	if at.IsZero() {
 		return farmacia.CashSession{}, farmacia.ErrDateRequired
 	}
@@ -212,18 +227,40 @@ func (s *Store) CloseCashSession(sessionID, closedBy int64, at time.Time) (farma
 		if expected < 0 {
 			return farmacia.ErrNegativeAmount
 		}
+		closing := expected
+		if countedCents != nil {
+			closing = *countedCents
+			if diff := closing - expected; diff != 0 {
+				kind, reason := farmacia.CashIn, "Ajuste de cierre (sobrante)"
+				if diff < 0 {
+					kind, reason = farmacia.CashOut, "Ajuste de cierre (faltante)"
+					diff = -diff
+				}
+				adjustment, err := farmacia.NewCashMovement(farmacia.CashMovement{
+					SessionID: sessionID, Kind: kind, AmountCents: diff,
+					Reason: reason, UserID: closedBy, At: at,
+				})
+				if err != nil {
+					return err
+				}
+				model := cashMovementToModel(adjustment)
+				if err := tx.Create(&model).Error; err != nil {
+					return err
+				}
+			}
+		}
 		if err := tx.Model(&cashSessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
 			"status":        string(farmacia.CashClosed),
 			"closed_by":     int64Ptr(closedBy),
 			"closed_at":     formatTimestamp(at),
-			"closing_cents": expected,
+			"closing_cents": closing,
 		}).Error; err != nil {
 			return err
 		}
 		session.Status = string(farmacia.CashClosed)
 		session.ClosedBy = int64Ptr(closedBy)
 		session.ClosedAt = formatTimestamp(at)
-		session.ClosingCents = expected
+		session.ClosingCents = closing
 		stored, err := cashSessionFromModel(session)
 		if err != nil {
 			return err
