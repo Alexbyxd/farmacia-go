@@ -105,8 +105,8 @@ func TestOpenAppliesStageOneSchemaAndConstraints(t *testing.T) {
 	if err := s.db.Raw("SELECT name FROM schema_migrations ORDER BY version").Scan(&names).Error; err != nil {
 		t.Fatalf("reading schema_migrations: %v", err)
 	}
-	if len(names) != 2 || names[0] != "0001_stage1_schema.sql" || names[1] != "0002_stage2_sales.sql" {
-		t.Errorf("migrations = %v, want [0001_stage1_schema.sql 0002_stage2_sales.sql]", names)
+	if len(names) != 3 || names[0] != "0001_stage1_schema.sql" || names[1] != "0002_stage2_sales.sql" || names[2] != "0003_stage3_prescriptions.sql" {
+		t.Errorf("migrations = %v, want [0001_stage1_schema.sql 0002_stage2_sales.sql 0003_stage3_prescriptions.sql]", names)
 	}
 
 	for _, table := range []string{

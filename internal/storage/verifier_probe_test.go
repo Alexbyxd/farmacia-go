@@ -19,6 +19,9 @@ func TestVerifierSchemaExactInventoryAndConstraints(t *testing.T) {
 		"purchase_receipt_items": true, "points_of_sale": true, "cash_sessions": true,
 		"cash_movements": true, "customers": true, "sales": true, "sale_lines": true,
 		"payments": true, "sale_returns": true, "sale_return_lines": true,
+		"prescribers": true, "prescriptions": true, "prescription_items": true,
+		"dispensings": true, "insurers": true, "patient_policies": true,
+		"sale_coverages":    true,
 		"schema_migrations": true, "sqlite_sequence": true,
 	}
 	var names []string
@@ -79,8 +82,8 @@ func TestVerifierSchemaExactInventoryAndConstraints(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer s2.Close()
-	if n := countRows(t, s2, "schema_migrations"); n != 2 {
-		t.Errorf("schema_migrations=%d want 2 after reopen", n)
+	if n := countRows(t, s2, "schema_migrations"); n != 3 {
+		t.Errorf("schema_migrations=%d want 3 after reopen", n)
 	}
 }
 
