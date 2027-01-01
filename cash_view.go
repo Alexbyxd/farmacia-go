@@ -37,6 +37,15 @@ const (
 	cashPOSCancelID       = "cash-pos-cancel"
 )
 
+var cashMovementColumns = struct {
+	kind, amount, reason, at tableColumn
+}{
+	kind:   tableColumn{ID: "cash-movement-col-kind", Basis: 96, Min: 96},
+	amount: tableColumn{ID: "cash-movement-col-amount", Basis: 130, Min: 95},
+	reason: tableColumn{ID: "cash-movement-col-reason", Basis: 180, Min: 100, Grow: true},
+	at:     tableColumn{ID: "cash-movement-col-at", Basis: 120, Min: 100, HideBelow: 1000},
+}
+
 // posForm is the editable shape of a point of sale while it is being created.
 type posForm struct {
 	Code string
@@ -377,26 +386,32 @@ func cashTabView(m *cashModel) fluidui.Element {
 		return out
 	})
 
+	cashFilters := fluidui.FlexRow(
+		fluidui.FlexRow(
+			fluidui.Text("Sucursal").FontSize(12).Muted().NoShrink(),
+			fluidui.Select().ID(cashBranchFieldID).BindOptions(branchOptions).
+				BindValue(m.branch).Grow(1).Basis(fluidui.Px(140)).MinWidth(fluidui.Px(110)),
+		).Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(240)).MinWidth(fluidui.Px(210)),
+		fluidui.FlexRow(
+			fluidui.Text("Punto de venta").FontSize(12).Muted().NoShrink(),
+			fluidui.Select().ID(cashPOSFieldID).BindOptions(posOptions).
+				BindValue(m.pos).Grow(1).Basis(fluidui.Px(150)).MinWidth(fluidui.Px(120)),
+		).Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(280)).MinWidth(fluidui.Px(230)),
+		fluidui.NewButton("Nuevo punto de venta", fluidui.ButtonProps{
+			Variant: fluidui.Outline,
+			Icons:   fluidui.IconSlots{Leading: lucide.Plus},
+			OnClick: m.openPOSDialog,
+		}).ID(cashNewPOSButtonID).NoShrink(),
+	).Wrap().Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(720)).MinWidth(fluidui.Px(280))
+
 	header := fluidui.FlexRow(
 		fluidui.FlexColumn(
 			fluidui.Text("Caja").FontSize(24).Weight(700),
 			fluidui.Text("Abrí el turno, registrá ingresos y egresos y cerrá contando el efectivo en cajón.").
 				FontSize(13).Muted(),
-		).Gap(4).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		fluidui.FlexRow(
-			fluidui.Text("Sucursal").FontSize(12).Muted().NoShrink(),
-			fluidui.Select().ID(cashBranchFieldID).BindOptions(branchOptions).
-				BindValue(m.branch).Width(fluidui.Px(175)).NoShrink(),
-			fluidui.Text("Punto de venta").FontSize(12).Muted().NoShrink(),
-			fluidui.Select().ID(cashPOSFieldID).BindOptions(posOptions).
-				BindValue(m.pos).Width(fluidui.Px(190)).NoShrink(),
-			fluidui.NewButton("Nuevo punto de venta", fluidui.ButtonProps{
-				Variant: fluidui.Outline,
-				Icons:   fluidui.IconSlots{Leading: lucide.Plus},
-				OnClick: m.openPOSDialog,
-			}).ID(cashNewPOSButtonID).NoShrink(),
-		).Gap(8).Align(fluidui.AlignCenter).NoShrink(),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(12).NoShrink()
+		).Gap(4).Grow(1).Basis(fluidui.Px(240)).MinWidth(fluidui.Px(180)),
+		cashFilters,
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(12).NoShrink()
 
 	noPOSCard := fluidui.Card(
 		fluidui.FlexColumn(
@@ -426,7 +441,7 @@ func cashTabView(m *cashModel) fluidui.Element {
 				fluidui.NewButton("Abrir turno", fluidui.ButtonProps{
 					Icons: fluidui.IconSlots{Leading: lucide.LockOpen},
 				}).ID(cashOpenButtonID).Do(m.openCashSession),
-			).Gap(12).Align(fluidui.AlignEnd),
+			).Wrap().Gap(12).Align(fluidui.AlignEnd),
 			fluidui.Text("").BindText(m.closeMessage).FontSize(12).Weight(500).
 				BindVisible(hasMessage),
 		).Gap(10),
@@ -445,17 +460,16 @@ func cashTabView(m *cashModel) fluidui.Element {
 		if reason == "" {
 			reason = "—"
 		}
-		return fluidui.FlexRow(
-			fluidui.FlexRow(fluidui.NewBadge(label, badgeVariant)).Width(fluidui.Px(96)).NoShrink(),
-			fluidui.Text(sign+formatPesos(movement.AmountCents)).FontSize(13).Weight(600).
-				Width(fluidui.Px(130)).NoShrink().TextAlign(fluidui.TextAlignEnd),
-			fluidui.Text(reason).FontSize(12).Muted().Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(4, 0),
-			fluidui.Text(formatDateTime(movement.At)).FontSize(11.5).Muted().
-				Width(fluidui.Px(120)).NoShrink().TextAlign(fluidui.TextAlignEnd),
+		return responsiveRow("cash-movement-row",
+			cashMovementColumns.kind.cell(fluidui.FlexRow(fluidui.NewBadge(label, badgeVariant))),
+			cashMovementColumns.amount.cell(fluidui.Text(sign+formatPesos(movement.AmountCents)).FontSize(13).Weight(600).
+				Truncate().TextAlign(fluidui.TextAlignEnd)),
+			cashMovementColumns.reason.cell(fluidui.Text(reason).FontSize(12).Muted().Truncate().Padding(4, 0)),
+			cashMovementColumns.at.cell(fluidui.Text(formatDateTime(movement.At)).FontSize(11.5).Muted().
+				Truncate().TextAlign(fluidui.TextAlignEnd)),
 		).Gap(8).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(movement farmacia.CashMovement) string { return strconv.FormatInt(movement.ID, 10) }).
-		ID(cashMovementListID).Grow(1).MinHeight(fluidui.Px(0)).BindVisible(hasMovements)
+		ID(cashMovementListID).Height(fluidui.Px(240)).BindVisible(hasMovements)
 
 	openSessionView := fluidui.FlexColumn(
 		fluidui.Card(
@@ -482,7 +496,7 @@ func cashTabView(m *cashModel) fluidui.Element {
 				movementRows,
 				fluidui.Text("Sin movimientos manuales en este turno.").FontSize(12).Muted().
 					BindVisible(noMovements).Padding(8, 0),
-			).Gap(8).Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+			).Gap(8).Grow(1).Basis(fluidui.Px(360)).MinWidth(fluidui.Px(280)),
 			fluidui.Card(
 				fluidui.FlexColumn(
 					fluidui.Text("Registrar ingreso o egreso").FontSize(14).Weight(700),
@@ -511,9 +525,9 @@ func cashTabView(m *cashModel) fluidui.Element {
 						OnClick: m.openCloseDialog,
 					}).ID(cashCloseButtonID),
 				).Gap(10),
-			).Padding(16).Width(fluidui.Px(330)).NoShrink(),
-		).Gap(16).Grow(1).MinHeight(fluidui.Px(0)),
-	).Gap(14).Grow(1).MinHeight(fluidui.Px(0)).BindVisible(withSession)
+			).Padding(16).Basis(fluidui.Px(330)).MinWidth(fluidui.Px(260)),
+		).ID("cash-session-split").Wrap().Gap(16).Fluid(),
+	).Gap(14).Fluid().BindVisible(withSession)
 
 	root := fluidui.FlexColumn(
 		header,
@@ -521,10 +535,14 @@ func cashTabView(m *cashModel) fluidui.Element {
 		noPOSCard,
 		openCard,
 		openSessionView,
-	).Gap(14).Padding(16, 20).Grow(1).MinHeight(fluidui.Px(0))
+	).Gap(14).Padding(16, 20).Fluid()
+
+	body := fluidui.ScrollArea(
+		fluidui.FlexColumn(root).Fluid(),
+	).Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).MinWidth(fluidui.Px(0))
 
 	return fluidui.FlexColumn(
-		root,
+		body,
 		cashCloseDialog(m),
 		cashPOSDialog(m),
 	).Grow(1).MinHeight(fluidui.Px(0))

@@ -1949,3 +1949,183 @@ func TestSaleModelAppliesCoverageToCopayAndSaves(t *testing.T) {
 		t.Fatalf("stored sale coverage = %+v, err = %v", stored, err)
 	}
 }
+
+func TestSidebarStateAutoCollapsesAndKeepsManualToggle(t *testing.T) {
+	var state sidebarState
+	if state.collapsedAt(1400) {
+		t.Fatal("wide window should start expanded")
+	}
+	if !state.collapsedAt(900) {
+		t.Fatal("narrow window should auto-collapse")
+	}
+	if !state.collapsedAt(1119.9) || state.collapsedAt(1120) {
+		t.Fatal("auto-collapse breakpoint should switch at sidebarAutoCollapseBreakpoint")
+	}
+	if state.toggle(900, true) {
+		t.Fatal("manual toggle at narrow width should expand the sidebar")
+	}
+	if state.collapsedAt(950) {
+		t.Fatal("manual narrow choice should survive resizes within the narrow range")
+	}
+	if state.collapsedAt(1400) {
+		t.Fatal("returning to a wide window should restore the wide expanded state")
+	}
+	if !state.collapsedAt(900) {
+		t.Fatal("a new crossing into narrow width should auto-collapse again")
+	}
+	if !state.toggle(1400, false) {
+		t.Fatal("manual toggle at wide width should collapse the sidebar")
+	}
+	if !state.collapsedAt(900) || !state.collapsedAt(1400) {
+		t.Fatal("wide manual collapse should persist across widths")
+	}
+}
+
+func TestResponsiveRowHidesSecondaryColumnsWithoutOverlap(t *testing.T) {
+	primary := tableColumn{ID: "test-col-primary", Basis: 180, Min: 120, Grow: true}
+	secondary := tableColumn{ID: "test-col-secondary", Basis: 160, Min: 100, HideBelow: 1000}
+	actions := tableColumn{ID: "test-col-actions", Basis: 90, Min: 90}
+	row := responsiveRow("test-responsive-row",
+		primary.cell(fluidui.Text("Nombre")),
+		secondary.cell(fluidui.Text("Secundario")),
+		actions.cell(fluidui.Text("Acciones")),
+	).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
+
+	ui := fluidui.NewUI()
+	if err := ui.AddTree(fluidui.FlexColumn(row, fluidui.NewSeparator()).Fluid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.Layout(fluidui.Rect{W: 800, H: 300}); err != nil {
+		t.Fatal(err)
+	}
+	if ui.Visible("test-col-secondary") {
+		t.Fatal("secondary column should be hidden below its breakpoint")
+	}
+	primaryBounds, _ := ui.Bounds("test-col-primary")
+	actionsBounds, _ := ui.Bounds("test-col-actions")
+	if primaryBounds.W <= 0 || actionsBounds.W <= 0 {
+		t.Fatalf("primary cells collapsed: %+v %+v", primaryBounds, actionsBounds)
+	}
+	if primaryBounds.X+primaryBounds.W > actionsBounds.X+0.5 {
+		t.Fatalf("primary and actions cells overlap: %+v %+v", primaryBounds, actionsBounds)
+	}
+
+	if err := ui.Layout(fluidui.Rect{W: 1200, H: 300}); err != nil {
+		t.Fatal(err)
+	}
+	if !ui.Visible("test-col-secondary") {
+		t.Fatal("secondary column should return above its breakpoint")
+	}
+	primaryBounds, _ = ui.Bounds("test-col-primary")
+	secondaryBounds, _ := ui.Bounds("test-col-secondary")
+	actionsBounds, _ = ui.Bounds("test-col-actions")
+	if primaryBounds.X+primaryBounds.W > secondaryBounds.X+0.5 ||
+		secondaryBounds.X+secondaryBounds.W > actionsBounds.X+0.5 {
+		t.Fatalf("responsive cells overlap at wide width: %+v %+v %+v", primaryBounds, secondaryBounds, actionsBounds)
+	}
+}
+
+func TestFormRowWrapsColumnsOnNarrowWidths(t *testing.T) {
+	a := textFieldColumn("A", "form-a", "", fluidui.NewProperty(""), false, "")
+	b := textFieldColumn("B", "form-b", "", fluidui.NewProperty(""), false, "")
+	page := fluidui.FlexColumn(formRow(a, b)).Fluid()
+
+	ui := fluidui.NewUI()
+	if err := ui.AddTree(page); err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.Layout(fluidui.Rect{W: 800, H: 400}); err != nil {
+		t.Fatal(err)
+	}
+	aBounds, _ := ui.Bounds("form-a")
+	bBounds, _ := ui.Bounds("form-b")
+	if aBounds.Y != bBounds.Y || aBounds.X+aBounds.W > bBounds.X+0.5 {
+		t.Fatalf("two form columns should share a line at 800px: %+v %+v", aBounds, bBounds)
+	}
+
+	if err := ui.Layout(fluidui.Rect{W: 420, H: 400}); err != nil {
+		t.Fatal(err)
+	}
+	aBounds, _ = ui.Bounds("form-a")
+	bBounds, _ = ui.Bounds("form-b")
+	if bBounds.Y <= aBounds.Y || bBounds.X != aBounds.X {
+		t.Fatalf("form columns should wrap to one column at 420px: %+v %+v", aBounds, bBounds)
+	}
+}
+
+func TestProductListLayoutKeepsHeaderAndRowsAligned(t *testing.T) {
+	data := catalogData{
+		Products: []farmacia.Product{{
+			ID: 1, Code: "FAR-0001", Name: "Ibuprofeno 400 mg c/20", GenericName: "Ibuprofeno",
+			LaboratoryID: 1, Form: "tableta", Strength: "400 mg", PackSize: 20,
+			DispenseCategory: farmacia.DispenseOTC, MinStock: 10, IsActive: true,
+		}},
+		Branches:     []farmacia.Branch{{ID: 1, Code: "CASA", Name: "Casa Central", IsActive: true}},
+		Laboratories: []farmacia.Laboratory{{ID: 1, Name: "Genfar"}},
+		Lots: []farmacia.Lot{{
+			ID: 1, ProductID: 1, BranchID: 1, BatchNumber: "L-1",
+			ExpiresOn: time.Now().AddDate(1, 0, 0), QuantityOnHand: 150, Status: farmacia.LotActive,
+		}},
+		Prices: []farmacia.Price{{
+			ID: 1, ProductID: 1, PriceCents: 259900, ValidFrom: time.Now().AddDate(-1, 0, 0),
+		}},
+	}
+	model := newProductsModel(nil, data)
+	ui := fluidui.NewUI()
+	if err := ui.AddTree(productListView(model)); err != nil {
+		t.Fatal(err)
+	}
+	columns := []string{
+		"products-col-code", "products-col-name", "products-col-price",
+		"products-col-stock", "products-col-actions",
+	}
+	for _, width := range []float64{860, 1080} {
+		for pass := 0; pass < 2; pass++ {
+			if err := ui.Layout(fluidui.Rect{W: width, H: 600}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, column := range columns {
+			header, ok := ui.Bounds(column)
+			if !ok {
+				t.Fatalf("width %v: missing header %s", width, column)
+			}
+			row, ok := ui.Bounds("product-list:row:0:" + column)
+			if !ok {
+				t.Fatalf("width %v: missing row cell %s", width, column)
+			}
+			if header.X != row.X || header.W != row.W {
+				t.Errorf("width %v: %s header %+v != row %+v", width, column, header, row)
+			}
+		}
+		if width < 1000 {
+			if ui.Visible("products-col-category") {
+				t.Fatal("category column should be hidden below 1000px")
+			}
+		} else if !ui.Visible("products-col-category") {
+			t.Fatal("category column should be visible at 1080px")
+		}
+	}
+}
+
+func TestProductFormLayoutFitsNarrowWindow(t *testing.T) {
+	model := newProductsModel(nil, catalogData{})
+	ui := fluidui.NewUI()
+	if err := ui.AddTree(fluidui.FlexColumn(productFormView(model)).Fluid().Grow(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.Layout(fluidui.Rect{W: 840, H: 560}); err != nil {
+		t.Fatal(err)
+	}
+	code, ok := ui.Bounds(productCodeFieldID)
+	if !ok || code.W <= 0 {
+		t.Fatalf("product code field bounds = %+v, ok=%v", code, ok)
+	}
+	name, ok := ui.Bounds(productNameFieldID)
+	if !ok || name.W <= 0 {
+		t.Fatalf("product name field bounds = %+v, ok=%v", name, ok)
+	}
+	if _, ok := ui.Bounds(productSaveID); !ok {
+		t.Fatal("save button was not mounted inside the scrollable form page")
+	}
+}

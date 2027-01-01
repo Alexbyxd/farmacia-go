@@ -36,6 +36,49 @@ const (
 )
 
 // purchaseHeaderForm is the editable header of a purchase receipt.
+var purchaseColumns = struct {
+	number, date, branch, supplier, total, actions tableColumn
+}{
+	number:   tableColumn{ID: "purchases-col-number", Basis: 130, Min: 90},
+	date:     tableColumn{ID: "purchases-col-date", Basis: 110, Min: 90},
+	branch:   tableColumn{ID: "purchases-col-branch", Basis: 160, Min: 100, Grow: true},
+	supplier: tableColumn{ID: "purchases-col-supplier", Basis: 180, Min: 100, Grow: true},
+	total:    tableColumn{ID: "purchases-col-total", Basis: 130, Min: 90},
+	actions:  tableColumn{ID: "purchases-col-actions", Basis: 90, Min: 90},
+}
+
+var purchaseLineColumns = struct {
+	product, lot, expires, quantity, cost, remove tableColumn
+}{
+	product:  tableColumn{ID: "purchase-line-col-product", Basis: 200, Min: 160, Grow: true},
+	lot:      tableColumn{ID: "purchase-line-col-lot", Basis: 120, Min: 90},
+	expires:  tableColumn{ID: "purchase-line-col-expires", Basis: 150, Min: 105},
+	quantity: tableColumn{ID: "purchase-line-col-quantity", Basis: 85, Min: 60},
+	cost:     tableColumn{ID: "purchase-line-col-cost", Basis: 115, Min: 80},
+	remove:   tableColumn{ID: "purchase-line-col-remove", Basis: 32, Min: 32},
+}
+
+var receiptItemColumns = struct {
+	product, lot, expires, quantity, cost, subtotal tableColumn
+}{
+	product:  tableColumn{ID: "receipt-item-col-product", Basis: 200, Min: 120, Grow: true},
+	lot:      tableColumn{ID: "receipt-item-col-lot", Basis: 130, Min: 80},
+	expires:  tableColumn{ID: "receipt-item-col-expires", Basis: 120, Min: 90},
+	quantity: tableColumn{ID: "receipt-item-col-quantity", Basis: 90, Min: 60},
+	cost:     tableColumn{ID: "receipt-item-col-cost", Basis: 130, Min: 85},
+	subtotal: tableColumn{ID: "receipt-item-col-subtotal", Basis: 140, Min: 90},
+}
+
+var branchLotColumns = struct {
+	product, lot, expires, status, stock tableColumn
+}{
+	product: tableColumn{ID: "branch-lot-col-product", Basis: 180, Min: 110, Grow: true},
+	lot:     tableColumn{ID: "branch-lot-col-lot", Basis: 130, Min: 80},
+	expires: tableColumn{ID: "branch-lot-col-expires", Basis: 140, Min: 100},
+	status:  tableColumn{ID: "branch-lot-col-status", Basis: 110, Min: 90},
+	stock:   tableColumn{ID: "branch-lot-col-stock", Basis: 90, Min: 65},
+}
+
 type purchaseHeaderForm struct {
 	BranchID   string
 	SupplierID string
@@ -343,21 +386,21 @@ func purchaseListView(m *purchasesModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Recepciones de compra").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(220)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nueva recepción", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(purchaseNewButtonID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(purchaseNewButtonID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("NÚMERO", 140, fluidui.TextAlignStart),
-		headerCell("FECHA", 120, fluidui.TextAlignStart),
-		headerCell("SUCURSAL", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("PROVEEDOR", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("TOTAL", 140, fluidui.TextAlignEnd),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("purchases-table-header",
+		purchaseColumns.number.header("NÚMERO", fluidui.TextAlignStart),
+		purchaseColumns.date.header("FECHA", fluidui.TextAlignStart),
+		purchaseColumns.branch.header("SUCURSAL", fluidui.TextAlignStart),
+		purchaseColumns.supplier.header("PROVEEDOR", fluidui.TextAlignStart),
+		purchaseColumns.total.header("TOTAL", fluidui.TextAlignEnd),
+		purchaseColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(row purchaseReceiptRow) fluidui.Element {
@@ -393,19 +436,15 @@ func purchaseListView(m *purchasesModel) fluidui.Element {
 }
 
 func purchaseReceiptListRow(m *purchasesModel, row purchaseReceiptRow) fluidui.Element {
-	return fluidui.FlexRow(
-		fluidui.Text(row.Receipt.Number).FontSize(12).Weight(600).Truncate().
-			Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
-		fluidui.Text(lotExpiryLabel(row.Receipt.ReceivedAt)).FontSize(12).Muted().
-			Width(fluidui.Px(120)).NoShrink().Padding(0, 8),
-		fluidui.Text(row.BranchName).FontSize(12).Truncate().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-		fluidui.Text(row.SupplierName).FontSize(12).Muted().Truncate().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-		fluidui.Text(formatPesos(row.Receipt.TotalCents)).FontSize(12).Weight(600).
-			TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
-		fluidui.FlexRow(purchaseViewActionButton(m, row.Receipt.ID)).
-			Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+	return responsiveRow("purchases-row",
+		purchaseColumns.number.cell(fluidui.Text(row.Receipt.Number).FontSize(12).Weight(600).Truncate().Padding(0, 8)),
+		purchaseColumns.date.cell(fluidui.Text(lotExpiryLabel(row.Receipt.ReceivedAt)).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		purchaseColumns.branch.cell(fluidui.Text(row.BranchName).FontSize(12).Truncate().Padding(0, 8)),
+		purchaseColumns.supplier.cell(fluidui.Text(row.SupplierName).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		purchaseColumns.total.cell(fluidui.Text(formatPesos(row.Receipt.TotalCents)).FontSize(12).Weight(600).
+			TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+		purchaseColumns.actions.cell(fluidui.FlexRow(purchaseViewActionButton(m, row.Receipt.ID)).
+			Justify(fluidui.JustifyEnd).Padding(0, 8)),
 	).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 }
 
@@ -468,19 +507,19 @@ func purchaseFormView(m *purchasesModel) fluidui.Element {
 	noLines := fluidui.Computed(m.lines, func(lines []*purchaseLine) bool { return len(lines) == 0 })
 
 	formElement := fluidui.FormOf(m.header, m.savePurchase,
-		fluidui.FlexRow(
+		formRow(
 			fluidui.Field(
 				fluidui.Select().ID(purchaseBranchFieldID).BindOptions(branchOptions).BindValue(branch).Fluid(),
 			).Label("Sucursal").Required().Grow(1).Basis(fluidui.Px(0)),
 			fluidui.Field(
 				fluidui.Select().ID(purchaseSupplierFieldID).BindOptions(supplierOptions).BindValue(supplier).Fluid(),
 			).Label("Proveedor").Required().Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Número de comprobante", purchaseNumberFieldID, "Ej. REC-0001", number, true, ""),
 			textFieldColumn("Fecha de recepción", purchaseDateFieldID, "AAAA-MM-DD", receivedOn, true,
 				"También acepta DD/MM/AAAA."),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.Field(
 			fluidui.Textarea().ID(purchaseNoteFieldID).BindValue(note).
 				Placeholder("Observaciones de la entrega (opcional)").Fluid(),
@@ -492,8 +531,8 @@ func purchaseFormView(m *purchasesModel) fluidui.Element {
 				Variant: fluidui.Outline,
 				Icons:   fluidui.IconSlots{Leading: lucide.Plus},
 				OnClick: m.addLine,
-			}).ID(purchaseAddLineID),
-		).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter),
+			}).ID(purchaseAddLineID).NoShrink(),
+		).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8),
 		purchaseLineHeader(),
 		fluidui.List(m.lines, func(line *purchaseLine) fluidui.Element {
 			return purchaseLineRow(m, line, productOptions)
@@ -526,26 +565,19 @@ func purchaseFormView(m *purchasesModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(1060))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(1060))
 
-	return fluidui.FlexColumn(inner).Padding(24, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 24, 20)
 }
 
 func purchaseLineHeader() fluidui.Element {
-	label := func(text string, width float64) fluidui.Element {
-		cell := fluidui.Text(text).FontSize(11).Weight(700).Muted()
-		if width > 0 {
-			return cell.Width(fluidui.Px(width)).NoShrink()
-		}
-		return cell
-	}
-	return fluidui.FlexRow(
-		label("PRODUCTO", 0).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(160)),
-		label("LOTE", 120),
-		label("VENCIMIENTO", 150),
-		label("CANTIDAD", 85),
-		label("COSTO UNIT.", 115),
-		fluidui.FlexRow().Width(fluidui.Px(32)).NoShrink(),
+	return responsiveRow("purchase-line-header",
+		purchaseLineColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+		purchaseLineColumns.lot.header("LOTE", fluidui.TextAlignStart),
+		purchaseLineColumns.expires.header("VENCIMIENTO", fluidui.TextAlignStart),
+		purchaseLineColumns.quantity.header("CANTIDAD", fluidui.TextAlignStart),
+		purchaseLineColumns.cost.header("COSTO UNIT.", fluidui.TextAlignStart),
+		purchaseLineColumns.remove.cell(fluidui.FlexRow()),
 	).Gap(8).Align(fluidui.AlignCenter).Padding(4, 0)
 }
 
@@ -556,19 +588,18 @@ func purchaseLineRow(m *purchasesModel, line *purchaseLine, productOptions fluid
 	quantity := fluidui.FieldOf(line.form, func(f *purchaseLineForm) *string { return &f.Quantity })
 	unitCost := fluidui.FieldOf(line.form, func(f *purchaseLineForm) *string { return &f.UnitCost })
 
-	return fluidui.FlexRow(
-		fluidui.Select().BindOptions(productOptions).BindValue(product).
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(160)),
-		fluidui.Input().BindValue(batch).Placeholder("Ej. L-2027").Width(fluidui.Px(120)),
-		fluidui.Input().BindValue(expires).Placeholder("AAAA-MM-DD").Width(fluidui.Px(150)),
-		fluidui.Input().BindValue(quantity).Placeholder("0").Width(fluidui.Px(85)),
-		fluidui.Input().BindValue(unitCost).Placeholder("0,00").Width(fluidui.Px(115)),
-		fluidui.NewButton("Quitar ítem", fluidui.ButtonProps{
+	return responsiveRow("purchase-line-row",
+		purchaseLineColumns.product.cell(fluidui.Select().BindOptions(productOptions).BindValue(product)),
+		purchaseLineColumns.lot.cell(fluidui.Input().BindValue(batch).Placeholder("Ej. L-2027")),
+		purchaseLineColumns.expires.cell(fluidui.Input().BindValue(expires).Placeholder("AAAA-MM-DD")),
+		purchaseLineColumns.quantity.cell(fluidui.Input().BindValue(quantity).Placeholder("0")),
+		purchaseLineColumns.cost.cell(fluidui.Input().BindValue(unitCost).Placeholder("0,00")),
+		purchaseLineColumns.remove.cell(fluidui.NewButton("Quitar ítem", fluidui.ButtonProps{
 			IconOnly: true,
 			Variant:  fluidui.Ghost,
 			Icons:    fluidui.IconSlots{Leading: lucide.X},
 			OnClick:  func() { m.removeLine(line.ID) },
-		}).Size(32, 32).NoShrink().WithTooltip("Quitar ítem"),
+		}).Size(32, 32).NoShrink().WithTooltip("Quitar ítem")),
 	).Gap(8).Align(fluidui.AlignCenter).Fluid().Padding(4, 0)
 }
 
@@ -613,19 +644,16 @@ func purchaseDetailView(m *purchasesModel) fluidui.Element {
 	hasLots := fluidui.Computed(m.branchLots, func(lots []farmacia.Lot) bool { return len(lots) > 0 })
 
 	items := fluidui.List(m.receiptItems, func(row receiptItemRow) fluidui.Element {
-		return fluidui.FlexRow(
-			fluidui.Text(row.ProductName).FontSize(12).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.Item.BatchNumber).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(130)).NoShrink().Padding(0, 8),
-			fluidui.Text(lotExpiryLabel(row.Item.ExpiresOn)).FontSize(12).Muted().
-				Width(fluidui.Px(120)).NoShrink().Padding(0, 8),
-			fluidui.Text(strconv.Itoa(row.Item.Quantity)+" u.").FontSize(12).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
-			fluidui.Text(formatPesos(row.Item.UnitCostCents)).FontSize(12).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(130)).NoShrink().Padding(0, 8),
-			fluidui.Text(formatPesos(row.Item.SubtotalCents)).FontSize(12).Weight(600).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
+		return responsiveRow("receipt-item-row",
+			receiptItemColumns.product.cell(fluidui.Text(row.ProductName).FontSize(12).Weight(500).Truncate().Padding(0, 8)),
+			receiptItemColumns.lot.cell(fluidui.Text(row.Item.BatchNumber).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			receiptItemColumns.expires.cell(fluidui.Text(lotExpiryLabel(row.Item.ExpiresOn)).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			receiptItemColumns.quantity.cell(fluidui.Text(strconv.Itoa(row.Item.Quantity)+" u.").FontSize(12).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+			receiptItemColumns.cost.cell(fluidui.Text(formatPesos(row.Item.UnitCostCents)).FontSize(12).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+			receiptItemColumns.subtotal.cell(fluidui.Text(formatPesos(row.Item.SubtotalCents)).FontSize(12).Weight(600).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(4, 0)
 	}).Key(func(row receiptItemRow) string {
 		return strconv.FormatInt(row.Item.ID, 10)
@@ -640,19 +668,16 @@ func purchaseDetailView(m *purchasesModel) fluidui.Element {
 		case farmacia.LotQuarantine:
 			variant = fluidui.Outline
 		}
-		return fluidui.FlexRow(
-			fluidui.Text(row.ProductName).FontSize(12).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.Lot.BatchNumber).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(130)).NoShrink().Padding(0, 8),
-			fluidui.FlexColumn(
-				fluidui.Text(lotExpiryLabel(row.Lot.ExpiresOn)).FontSize(12),
-				fluidui.Text(lotDaysToExpiryLabel(row.Lot.ExpiresOn, now)).FontSize(10.5).Muted(),
-			).Gap(1).Width(fluidui.Px(140)).NoShrink(),
-			fluidui.FlexRow(fluidui.NewBadge(lotStatusLabel(row.Lot.Status), variant)).
-				Width(fluidui.Px(110)).NoShrink(),
-			fluidui.Text(strconv.Itoa(row.Lot.QuantityOnHand)+" u.").FontSize(12).Weight(500).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+		return responsiveRow("branch-lot-row",
+			branchLotColumns.product.cell(fluidui.Text(row.ProductName).FontSize(12).Weight(500).Truncate().Padding(0, 8)),
+			branchLotColumns.lot.cell(fluidui.Text(row.Lot.BatchNumber).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			branchLotColumns.expires.cell(fluidui.FlexColumn(
+				fluidui.Text(lotExpiryLabel(row.Lot.ExpiresOn)).FontSize(12).Truncate(),
+				fluidui.Text(lotDaysToExpiryLabel(row.Lot.ExpiresOn, now)).FontSize(10.5).Muted().Truncate(),
+			).Gap(1)),
+			branchLotColumns.status.cell(fluidui.FlexRow(fluidui.NewBadge(lotStatusLabel(row.Lot.Status), variant))),
+			branchLotColumns.stock.cell(fluidui.Text(strconv.Itoa(row.Lot.QuantityOnHand)+" u.").FontSize(12).Weight(500).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(4, 0)
 	}).Key(func(row branchLotRow) string {
 		return strconv.FormatInt(row.Lot.ID, 10)
@@ -674,49 +699,45 @@ func purchaseDetailView(m *purchasesModel) fluidui.Element {
 				fluidui.FlexRow(
 					detailFieldHalf("Sucursal", branchName),
 					detailFieldHalf("Proveedor", supplierName),
-				).Gap(20),
+				).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 				fluidui.FlexRow(
 					detailFieldHalf("Comprobante", number),
 					detailFieldHalf("Fecha de recepción", receivedAt),
-				).Gap(20),
+				).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 				fluidui.FlexRow(
 					detailFieldHalf("Total", total),
 					detailFieldHalf("Nota", note),
-				).Gap(20),
+				).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 			).Gap(11).Fluid(),
 		).Padding(16).Fluid(),
 		fluidui.Text("ÍTEMS RECIBIDOS").FontSize(11).Weight(700).Muted(),
 		fluidui.FlexColumn(
-			fluidui.FlexRow(
-				fluidui.Text("PRODUCTO").FontSize(11).Weight(700).Muted().Grow(1).Basis(fluidui.Px(0)),
-				fluidui.Text("LOTE").FontSize(11).Weight(700).Muted().Width(fluidui.Px(130)).NoShrink(),
-				fluidui.Text("VENCIMIENTO").FontSize(11).Weight(700).Muted().Width(fluidui.Px(120)).NoShrink(),
-				fluidui.Text("CANTIDAD").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(90)).NoShrink(),
-				fluidui.Text("COSTO UNIT.").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(130)).NoShrink(),
-				fluidui.Text("SUBTOTAL").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(140)).NoShrink(),
+			responsiveRow("receipt-item-header",
+				receiptItemColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+				receiptItemColumns.lot.header("LOTE", fluidui.TextAlignStart),
+				receiptItemColumns.expires.header("VENCIMIENTO", fluidui.TextAlignStart),
+				receiptItemColumns.quantity.header("CANTIDAD", fluidui.TextAlignEnd),
+				receiptItemColumns.cost.header("COSTO UNIT.", fluidui.TextAlignEnd),
+				receiptItemColumns.subtotal.header("SUBTOTAL", fluidui.TextAlignEnd),
 			).Gap(8).Align(fluidui.AlignCenter).Padding(4, 8),
 			fluidui.NewSeparator(),
 			items,
 		).Gap(4).Fluid(),
 		fluidui.Text("LOTES DE LA SUCURSAL").FontSize(11).Weight(700).Muted(),
 		fluidui.FlexColumn(
-			fluidui.FlexRow(
-				fluidui.Text("PRODUCTO").FontSize(11).Weight(700).Muted().Grow(1).Basis(fluidui.Px(0)),
-				fluidui.Text("LOTE").FontSize(11).Weight(700).Muted().Width(fluidui.Px(130)).NoShrink(),
-				fluidui.Text("VENCIMIENTO").FontSize(11).Weight(700).Muted().Width(fluidui.Px(140)).NoShrink(),
-				fluidui.Text("ESTADO").FontSize(11).Weight(700).Muted().Width(fluidui.Px(110)).NoShrink(),
-				fluidui.Text("STOCK").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(90)).NoShrink(),
+			responsiveRow("branch-lot-header",
+				branchLotColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+				branchLotColumns.lot.header("LOTE", fluidui.TextAlignStart),
+				branchLotColumns.expires.header("VENCIMIENTO", fluidui.TextAlignStart),
+				branchLotColumns.status.header("ESTADO", fluidui.TextAlignStart),
+				branchLotColumns.stock.header("STOCK", fluidui.TextAlignEnd),
 			).Gap(8).Align(fluidui.AlignCenter).Padding(4, 8),
 			fluidui.NewSeparator(),
 			branchLots,
 			fluidui.Text("No hay lotes registrados en esta sucursal.").FontSize(12).Muted().
 				BindVisible(noLots).Padding(8, 0),
 		).Gap(4).Fluid(),
-	).Gap(14).Width(fluidui.Px(1080))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(1080))
 
-	return fluidui.FlexColumn(inner).Padding(24, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 24, 20)
 }

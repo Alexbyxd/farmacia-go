@@ -38,7 +38,8 @@ func main() {
 		},
 	})
 	app.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
-		Title: "Farmacia", Width: 1400, Height: 820,
+		Title: "Farmacia", Width: windowDefaultWidth, Height: windowDefaultHeight,
+		MinWidth: windowMinWidth, MinHeight: windowMinHeight,
 		Content: window.Content(func() fluidui.Element {
 			return appContent(model, shell)
 		}, window.Theme(appTheme()), window.WithView(func(v *window.View) {

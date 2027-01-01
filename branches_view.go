@@ -27,6 +27,17 @@ const (
 	branchBackID         = "branch-back"
 )
 
+var branchColumns = struct {
+	code, name, address, phone, status, actions tableColumn
+}{
+	code:    tableColumn{ID: "branches-col-code", Basis: 90, Min: 64},
+	name:    tableColumn{ID: "branches-col-name", Basis: 180, Min: 120, Grow: true},
+	address: tableColumn{ID: "branches-col-address", Basis: 220, Min: 140},
+	phone:   tableColumn{ID: "branches-col-phone", Basis: 120, Min: 90},
+	status:  tableColumn{ID: "branches-col-status", Basis: 96, Min: 84},
+	actions: tableColumn{ID: "branches-col-actions", Basis: 90, Min: 90},
+}
+
 // branchForm is the editable shape of a branch.
 type branchForm struct {
 	ID       int64
@@ -142,21 +153,21 @@ func branchListView(m *branchesModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Sucursales").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(220)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nueva sucursal", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(branchNewButtonID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(branchNewButtonID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("CÓDIGO", 110, fluidui.TextAlignStart),
-		headerCell("NOMBRE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("DIRECCIÓN", 280, fluidui.TextAlignStart),
-		headerCell("TELÉFONO", 140, fluidui.TextAlignStart),
-		headerCell("ESTADO", 100, fluidui.TextAlignStart),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("branches-table-header",
+		branchColumns.code.header("CÓDIGO", fluidui.TextAlignStart),
+		branchColumns.name.header("NOMBRE", fluidui.TextAlignStart),
+		branchColumns.address.header("DIRECCIÓN", fluidui.TextAlignStart),
+		branchColumns.phone.header("TELÉFONO", fluidui.TextAlignStart),
+		branchColumns.status.header("ESTADO", fluidui.TextAlignStart),
+		branchColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(branch farmacia.Branch) fluidui.Element {
@@ -205,20 +216,15 @@ func branchListRow(m *branchesModel, branch farmacia.Branch) fluidui.Element {
 		status = "Activa"
 		variant = fluidui.Secondary
 	}
-	return fluidui.FlexRow(
-		fluidui.Text(branch.Code).FontSize(12).Weight(600).Truncate().
-			Width(fluidui.Px(110)).NoShrink().Padding(0, 8),
-		fluidui.Text(branch.Name).FontSize(13).Weight(500).Truncate().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-		fluidui.Text(address).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(280)).NoShrink().Padding(0, 8),
-		fluidui.Text(phone).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
-		fluidui.FlexRow(fluidui.NewBadge(status, variant)).
-			Width(fluidui.Px(100)).NoShrink(),
-		fluidui.FlexRow(
+	return responsiveRow("branches-row",
+		branchColumns.code.cell(fluidui.Text(branch.Code).FontSize(12).Weight(600).Truncate().Padding(0, 8)),
+		branchColumns.name.cell(fluidui.Text(branch.Name).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+		branchColumns.address.cell(fluidui.Text(address).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		branchColumns.phone.cell(fluidui.Text(phone).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		branchColumns.status.cell(fluidui.FlexRow(fluidui.NewBadge(status, variant))),
+		branchColumns.actions.cell(fluidui.FlexRow(
 			rowActionButton("branch-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(branch) }),
-		).Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+		).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 	).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 }
 
@@ -253,14 +259,14 @@ func branchFormView(m *branchesModel) fluidui.Element {
 	).Label("Nombre").Required().Grow(1).Basis(fluidui.Px(0))
 
 	formElement := fluidui.FormOf(m.form, m.saveBranch,
-		fluidui.FlexRow(
+		formRow(
 			codeColumn,
 			nameField,
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Dirección", branchAddressFieldID, "Ej. Av. 16 de Julio 1234", address, false, ""),
 			textFieldColumn("Teléfono", branchPhoneFieldID, "Ej. 2-222-3333", phone, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexRow(
 			fluidui.Text("Sucursal activa").FontSize(13).Weight(500),
 			fluidui.Switch().ID(branchActiveFieldID).BindChecked(active),
@@ -290,7 +296,7 @@ func branchFormView(m *branchesModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(760))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(760))
 
-	return fluidui.FlexColumn(inner).Padding(24, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 24, 20)
 }

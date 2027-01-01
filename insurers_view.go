@@ -49,6 +49,26 @@ const (
 	policyBackID      = "policy-back"
 )
 
+var insurerColumns = struct {
+	name, kind, status, actions tableColumn
+}{
+	name:    tableColumn{ID: "insurers-col-name", Basis: 200, Min: 120, Grow: true},
+	kind:    tableColumn{ID: "insurers-col-kind", Basis: 150, Min: 100},
+	status:  tableColumn{ID: "insurers-col-status", Basis: 110, Min: 85},
+	actions: tableColumn{ID: "insurers-col-actions", Basis: 90, Min: 90},
+}
+
+var policyColumns = struct {
+	patient, insurer, affiliate, coverage, validity, actions tableColumn
+}{
+	patient:   tableColumn{ID: "policies-col-patient", Basis: 180, Min: 110, Grow: true},
+	insurer:   tableColumn{ID: "policies-col-insurer", Basis: 180, Min: 110, Grow: true},
+	affiliate: tableColumn{ID: "policies-col-affiliate", Basis: 130, Min: 90},
+	coverage:  tableColumn{ID: "policies-col-coverage", Basis: 100, Min: 80},
+	validity:  tableColumn{ID: "policies-col-validity", Basis: 210, Min: 130, HideBelow: 1000},
+	actions:   tableColumn{ID: "policies-col-actions", Basis: 90, Min: 90},
+}
+
 // coberturasModel holds the Coberturas tabs: patient policies and insurers.
 type coberturasModel struct {
 	tab      *fluidui.Property[string]
@@ -389,19 +409,19 @@ func insurerListView(m *insurersModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Aseguradoras y obras sociales").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(260)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nueva aseguradora", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(insurerNewID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(insurerNewID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("NOMBRE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("TIPO", 150, fluidui.TextAlignStart),
-		headerCell("ESTADO", 110, fluidui.TextAlignStart),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("insurers-table-header",
+		insurerColumns.name.header("NOMBRE", fluidui.TextAlignStart),
+		insurerColumns.kind.header("TIPO", fluidui.TextAlignStart),
+		insurerColumns.status.header("ESTADO", fluidui.TextAlignStart),
+		insurerColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(i farmacia.Insurer) fluidui.Element {
@@ -411,15 +431,13 @@ func insurerListView(m *insurersModel) fluidui.Element {
 			status = "Activa"
 			variant = fluidui.Secondary
 		}
-		return fluidui.FlexRow(
-			fluidui.Text(i.Name).FontSize(13).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(insurerKindLabel(i.Kind)).FontSize(12).Truncate().
-				Width(fluidui.Px(150)).NoShrink().Padding(0, 8),
-			fluidui.FlexRow(fluidui.NewBadge(status, variant)).Width(fluidui.Px(110)).NoShrink(),
-			fluidui.FlexRow(
+		return responsiveRow("insurers-row",
+			insurerColumns.name.cell(fluidui.Text(i.Name).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+			insurerColumns.kind.cell(fluidui.Text(insurerKindLabel(i.Kind)).FontSize(12).Truncate().Padding(0, 8)),
+			insurerColumns.status.cell(fluidui.FlexRow(fluidui.NewBadge(status, variant))),
+			insurerColumns.actions.cell(fluidui.FlexRow(
 				rowActionButton("insurer-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(i) }),
-			).Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+			).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(i farmacia.Insurer) string { return strconv.FormatInt(i.ID, 10) }).
 		ID(insurerListID).Grow(1).MinHeight(fluidui.Px(0))
@@ -463,13 +481,13 @@ func insurerFormView(m *insurersModel) fluidui.Element {
 	})
 
 	formElement := fluidui.FormOf(m.form, m.saveInsurer,
-		fluidui.FlexRow(
+		formRow(
 			textFieldColumn("Nombre", insurerNameID, "Ej. Caja Nacional de Salud", name, true, ""),
 			fluidui.Field(
 				fluidui.NewSelect(fluidui.SelectProps{Options: insurerKindOptions()}).
 					ID(insurerKindID).BindValue(kind).Fluid(),
 			).Label("Tipo").Required().Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexRow(
 			fluidui.Text("Aseguradora activa").FontSize(13).Weight(500),
 			fluidui.Switch().ID(insurerActiveID).BindChecked(active),
@@ -499,9 +517,9 @@ func insurerFormView(m *insurersModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(760))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(760))
 
-	return fluidui.FlexColumn(inner).Padding(16, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 16, 20)
 }
 
 func policiesPage(m *policiesModel) fluidui.Element {
@@ -524,40 +542,37 @@ func policyListView(m *policiesModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Pólizas de pacientes").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(220)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nueva póliza", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(policyNewID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(policyNewID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("PACIENTE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("ASEGURADORA", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("AFILIADO", 130, fluidui.TextAlignStart),
-		headerCell("COBERTURA", 100, fluidui.TextAlignEnd),
-		headerCell("VIGENCIA", 210, fluidui.TextAlignStart),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("policies-table-header",
+		policyColumns.patient.header("PACIENTE", fluidui.TextAlignStart),
+		policyColumns.insurer.header("ASEGURADORA", fluidui.TextAlignStart),
+		policyColumns.affiliate.header("AFILIADO", fluidui.TextAlignStart),
+		policyColumns.coverage.header("COBERTURA", fluidui.TextAlignEnd),
+		policyColumns.validity.header("VIGENCIA", fluidui.TextAlignStart),
+		policyColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(m.visible, func(row policyListRow) fluidui.Element {
-		return fluidui.FlexRow(
-			fluidui.Text(row.CustomerName).FontSize(13).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.FlexColumn(
+		return responsiveRow("policies-row",
+			policyColumns.patient.cell(fluidui.Text(row.CustomerName).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+			policyColumns.insurer.cell(fluidui.FlexColumn(
 				fluidui.Text(row.InsurerName).FontSize(12).Truncate(),
-				fluidui.Text(row.InsurerKind).FontSize(10.5).Muted(),
-			).Gap(1).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.AffiliateLabel).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(130)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.CoverageLabel).FontSize(12).Weight(600).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(100)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.ValidityLabel).FontSize(11.5).Muted().Truncate().
-				Width(fluidui.Px(210)).NoShrink().Padding(0, 8),
-			fluidui.FlexRow(
+				fluidui.Text(row.InsurerKind).FontSize(10.5).Muted().Truncate(),
+			).Gap(1).Padding(0, 8)),
+			policyColumns.affiliate.cell(fluidui.Text(row.AffiliateLabel).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			policyColumns.coverage.cell(fluidui.Text(row.CoverageLabel).FontSize(12).Weight(600).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+			policyColumns.validity.cell(fluidui.Text(row.ValidityLabel).FontSize(11.5).Muted().Truncate().Padding(0, 8)),
+			policyColumns.actions.cell(fluidui.FlexRow(
 				rowActionButton("policy-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(row.Policy) }),
-			).Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+			).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(row policyListRow) string {
 		return strconv.FormatInt(row.Policy.ID, 10)
@@ -626,7 +641,7 @@ func policyFormView(m *policiesModel) fluidui.Element {
 	})
 
 	formElement := fluidui.FormOf(m.form, m.savePolicy,
-		fluidui.FlexRow(
+		formRow(
 			fluidui.Field(
 				fluidui.Select().ID(policyCustomerID).BindOptions(customerOptions).
 					BindValue(customer).Fluid(),
@@ -635,18 +650,18 @@ func policyFormView(m *policiesModel) fluidui.Element {
 				fluidui.Select().ID(policyInsurerID).BindOptions(insurerOptions).
 					BindValue(insurer).Fluid(),
 			).Label("Aseguradora").Required().Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Número de afiliado", policyAffiliateID, "Ej. AFF-0001", affiliate, false, ""),
 			textFieldColumn("Cobertura (%)", policyPercentID, "Ej. 80", percent, true,
 				"Porcentaje que cubre la aseguradora sobre el total."),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Vigente desde", policyValidFromID, "AAAA-MM-DD", validFrom, true,
 				"También acepta DD/MM/AAAA."),
 			textFieldColumn("Vigente hasta", policyValidToID, "AAAA-MM-DD", validTo, false,
 				"Dejala vacía si no vence."),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexRow(
 			fluidui.NewButton("Guardar póliza", fluidui.ButtonProps{
 				Icons: fluidui.IconSlots{Leading: lucide.Check},
@@ -671,7 +686,7 @@ func policyFormView(m *policiesModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(820))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(820))
 
-	return fluidui.FlexColumn(inner).Padding(16, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 16, 20)
 }
