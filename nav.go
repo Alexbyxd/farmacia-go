@@ -16,11 +16,13 @@ const (
 	sidebarNav     = "sidebar-nav"
 	sidebarFoot    = "sidebar-footer"
 
-	navProductsID  = "nav-products"
-	navBranchesID  = "nav-branches"
-	navSuppliersID = "nav-suppliers"
-	navSalesID     = "nav-sales"
-	navPurchasesID = "nav-purchase"
+	navProductsID      = "nav-products"
+	navBranchesID      = "nav-branches"
+	navSuppliersID     = "nav-suppliers"
+	navSalesID         = "nav-sales"
+	navPurchasesID     = "nav-purchase"
+	navPrescriptionsID = "nav-prescriptions"
+	navCoverageID      = "nav-coverage"
 
 	sidebarExpandedWidth  = 208.0
 	sidebarCollapsedWidth = 60.0
@@ -108,6 +110,12 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	salesCount := fluidui.Computed(models.products.data, func(data catalogData) string {
 		return strconv.Itoa(len(data.Sales))
 	})
+	prescriptionCount := fluidui.Computed(models.products.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.Prescriptions))
+	})
+	coverageCount := fluidui.Computed(models.products.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.PatientPolicies))
+	})
 	notCollapsed := fluidui.Computed(shell.collapsed, func(collapsed bool) bool { return !collapsed })
 
 	mark := sidebarBrandMark()
@@ -175,7 +183,25 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	}).ID(navPurchasesID).Height(fluidui.Px(36)).Fluid().NoShrink()
 	purchases.Widget.PaintControl = paintNavItem(shell, pagePurchases, lucide.ReceiptText, false, purchaseCount)
 
-	navList := fluidui.FlexColumn(products, branches, suppliers, sales, purchases).
+	prescriptions := fluidui.NewButton("Recetas", fluidui.ButtonProps{
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pageRecetas)
+			models.recetas.backToList()
+		},
+	}).ID(navPrescriptionsID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	prescriptions.Widget.PaintControl = paintNavItem(shell, pageRecetas, lucide.ClipboardList, false, prescriptionCount)
+
+	coverage := fluidui.NewButton("Coberturas", fluidui.ButtonProps{
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pageCoberturas)
+			models.coberturas.backToList()
+		},
+	}).ID(navCoverageID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	coverage.Widget.PaintControl = paintNavItem(shell, pageCoberturas, lucide.ShieldCheck, false, coverageCount)
+
+	navList := fluidui.FlexColumn(products, branches, suppliers, sales, purchases, prescriptions, coverage).
 		ID(sidebarNav).Gap(2).Fluid().NoShrink()
 
 	footerTitle := sidebarText("", "Mostrador 1", 12, 600, func(t fluidui.Theme) color.NRGBA {

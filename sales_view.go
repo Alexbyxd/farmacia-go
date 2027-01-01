@@ -23,26 +23,29 @@ const (
 	saleEditPage    = "edit"
 	saleReceiptPage = "receipt"
 
-	saleBranchFieldID   = "sale-branch-field"
-	salePOSFieldID      = "sale-pos-field"
-	saleOpenAmountID    = "sale-open-amount"
-	saleOpenSessionID   = "sale-open-session"
-	saleSearchFieldID   = "sale-product-search"
-	saleProductListID   = "sale-product-list"
-	saleAddProductID    = "sale-add-product"
-	saleCartListID      = "sale-cart-list"
-	saleLineQtyID       = "sale-line-qty"
-	saleLineRemoveID    = "sale-line-remove"
-	saleDocTypeID       = "sale-doc-type"
-	saleCustomerID      = "sale-customer"
-	salePaymentsListID  = "sale-payments-list"
-	salePaymentMethodID = "sale-payment-method"
-	salePaymentAmountID = "sale-payment-amount"
-	salePaymentRefID    = "sale-payment-ref"
-	salePaymentRemoveID = "sale-payment-remove"
-	saleAddPaymentID    = "sale-add-payment"
-	saleSaveID          = "sale-save"
-	saleClearID         = "sale-clear"
+	saleBranchFieldID    = "sale-branch-field"
+	salePOSFieldID       = "sale-pos-field"
+	saleOpenAmountID     = "sale-open-amount"
+	saleOpenSessionID    = "sale-open-session"
+	saleSearchFieldID    = "sale-product-search"
+	saleProductListID    = "sale-product-list"
+	saleAddProductID     = "sale-add-product"
+	saleCartListID       = "sale-cart-list"
+	saleLineQtyID        = "sale-line-qty"
+	saleLineRemoveID     = "sale-line-remove"
+	saleDocTypeID        = "sale-doc-type"
+	saleCustomerID       = "sale-customer"
+	salePrescriptionID   = "sale-prescription-field"
+	saleCoveragePolicyID = "sale-coverage-policy-field"
+	saleCoverageAuthID   = "sale-coverage-auth-field"
+	salePaymentsListID   = "sale-payments-list"
+	salePaymentMethodID  = "sale-payment-method"
+	salePaymentAmountID  = "sale-payment-amount"
+	salePaymentRefID     = "sale-payment-ref"
+	salePaymentRemoveID  = "sale-payment-remove"
+	saleAddPaymentID     = "sale-add-payment"
+	saleSaveID           = "sale-save"
+	saleClearID          = "sale-clear"
 
 	saleReceiptNewID      = "sale-receipt-new"
 	saleReceiptReturnID   = "sale-receipt-return"
@@ -85,8 +88,11 @@ func (m *ventasModel) showSaleTab() {
 
 // saleHeaderForm is the editable header of a sale.
 type saleHeaderForm struct {
-	DocType    string
-	CustomerID string
+	DocType             string
+	CustomerID          string
+	PrescriptionID      string
+	PolicyID            string
+	AuthorizationNumber string
 }
 
 // saleLineForm is one requested product and quantity in the cart. Storage
@@ -180,6 +186,17 @@ type salesModel struct {
 	remainingText *fluidui.Property[string]
 	openAmount    *fluidui.Property[string]
 
+	prescriptionRequired *fluidui.Property[bool]
+	prescriptionHint     *fluidui.Property[string]
+	prescriptionOptions  *fluidui.Property[[]fluidui.SelectOption]
+	coverageAvailable    *fluidui.Property[bool]
+	coverageApplied      *fluidui.Property[bool]
+	policyOptions        *fluidui.Property[[]fluidui.SelectOption]
+	coveredText          *fluidui.Property[string]
+	copayText            *fluidui.Property[string]
+	dueCents             *fluidui.Property[int64]
+	dueText              *fluidui.Property[string]
+
 	receipt         *fluidui.Property[farmacia.Sale]
 	receiptRows     *fluidui.Property[[]saleReceiptRow]
 	receiptPayments *fluidui.Property[[]farmacia.Payment]
@@ -197,37 +214,47 @@ type salesModel struct {
 
 func newSalesModel(store *storage.Store, products *productsModel) *salesModel {
 	m := &salesModel{
-		store:           store,
-		products:        products,
-		data:            products.data,
-		branch:          fluidui.NewProperty(""),
-		pos:             fluidui.NewProperty(""),
-		hasPOS:          fluidui.NewProperty(false),
-		posName:         fluidui.NewProperty(""),
-		hasOpenSession:  fluidui.NewProperty(false),
-		openSession:     fluidui.NewProperty(farmacia.CashSession{}),
-		search:          fluidui.NewProperty(""),
-		pickerRows:      fluidui.NewProperty([]saleProductRow{}),
-		mode:            fluidui.NewProperty(saleEditPage),
-		lines:           fluidui.NewProperty([]*saleLineDraft{}),
-		cartRows:        fluidui.NewProperty([]saleCartRow{}),
-		cartEmpty:       fluidui.NewProperty(true),
-		totalCents:      fluidui.NewProperty(int64(0)),
-		totalText:       fluidui.NewProperty(formatPesos(0)),
-		header:          fluidui.NewProperty(saleHeaderForm{DocType: string(farmacia.DocRecibo), CustomerID: "0"}),
-		payments:        fluidui.NewProperty([]*salePaymentDraft{}),
-		paidText:        fluidui.NewProperty("Pagado: " + formatPesos(0)),
-		remainingText:   fluidui.NewProperty("Falta: " + formatPesos(0)),
-		openAmount:      fluidui.NewProperty(""),
-		receipt:         fluidui.NewProperty(farmacia.Sale{}),
-		receiptRows:     fluidui.NewProperty([]saleReceiptRow{}),
-		receiptPayments: fluidui.NewProperty([]farmacia.Payment{}),
-		receiptNotice:   fluidui.NewProperty(""),
-		returnOpen:      fluidui.NewProperty(false),
-		returnLines:     fluidui.NewProperty([]*saleReturnDraft{}),
-		returnRestock:   fluidui.NewProperty(true),
-		returnReason:    fluidui.NewProperty(""),
-		voidOpen:        fluidui.NewProperty(false),
+		store:                store,
+		products:             products,
+		data:                 products.data,
+		branch:               fluidui.NewProperty(""),
+		pos:                  fluidui.NewProperty(""),
+		hasPOS:               fluidui.NewProperty(false),
+		posName:              fluidui.NewProperty(""),
+		hasOpenSession:       fluidui.NewProperty(false),
+		openSession:          fluidui.NewProperty(farmacia.CashSession{}),
+		search:               fluidui.NewProperty(""),
+		pickerRows:           fluidui.NewProperty([]saleProductRow{}),
+		mode:                 fluidui.NewProperty(saleEditPage),
+		lines:                fluidui.NewProperty([]*saleLineDraft{}),
+		cartRows:             fluidui.NewProperty([]saleCartRow{}),
+		cartEmpty:            fluidui.NewProperty(true),
+		totalCents:           fluidui.NewProperty(int64(0)),
+		totalText:            fluidui.NewProperty(formatPesos(0)),
+		header:               fluidui.NewProperty(saleHeaderForm{DocType: string(farmacia.DocRecibo), CustomerID: "0"}),
+		payments:             fluidui.NewProperty([]*salePaymentDraft{}),
+		paidText:             fluidui.NewProperty("Pagado: " + formatPesos(0)),
+		remainingText:        fluidui.NewProperty("Falta: " + formatPesos(0)),
+		openAmount:           fluidui.NewProperty(""),
+		prescriptionRequired: fluidui.NewProperty(false),
+		prescriptionHint:     fluidui.NewProperty(""),
+		prescriptionOptions:  fluidui.NewProperty([]fluidui.SelectOption{}),
+		coverageAvailable:    fluidui.NewProperty(false),
+		coverageApplied:      fluidui.NewProperty(false),
+		policyOptions:        fluidui.NewProperty([]fluidui.SelectOption{}),
+		coveredText:          fluidui.NewProperty(formatPesos(0)),
+		copayText:            fluidui.NewProperty(formatPesos(0)),
+		dueCents:             fluidui.NewProperty(int64(0)),
+		dueText:              fluidui.NewProperty(formatPesos(0)),
+		receipt:              fluidui.NewProperty(farmacia.Sale{}),
+		receiptRows:          fluidui.NewProperty([]saleReceiptRow{}),
+		receiptPayments:      fluidui.NewProperty([]farmacia.Payment{}),
+		receiptNotice:        fluidui.NewProperty(""),
+		returnOpen:           fluidui.NewProperty(false),
+		returnLines:          fluidui.NewProperty([]*saleReturnDraft{}),
+		returnRestock:        fluidui.NewProperty(true),
+		returnReason:         fluidui.NewProperty(""),
+		voidOpen:             fluidui.NewProperty(false),
 	}
 	m.data.Watch(func(catalogData) {
 		m.ensureSelection()
@@ -245,6 +272,7 @@ func newSalesModel(store *storage.Store, products *productsModel) *salesModel {
 	m.pos.Watch(func(string) { m.refreshSession() })
 	m.search.Watch(func(string) { m.refreshPicker() })
 	m.lines.Watch(func([]*saleLineDraft) { m.refreshCart() })
+	m.header.Watch(func(saleHeaderForm) { m.refreshSaleContext() })
 	m.payments.Watch(func([]*salePaymentDraft) { m.refreshPayments() })
 	m.ensureSelection()
 	m.refreshPicker()
@@ -421,6 +449,222 @@ func (m *salesModel) refreshCart() {
 	m.cartEmpty.Set(len(rows) == 0)
 	m.totalCents.Set(total)
 	m.totalText.Set(formatPesos(total))
+	m.refreshSaleContext()
+}
+
+// saleRequirement summarizes the prescription rules for the products in the
+// cart: whether a prescription is required and which kinds satisfy it.
+type saleRequirement struct {
+	Required bool
+	Kinds    []farmacia.PrescriptionKind
+	AnyKind  bool
+}
+
+func analyzeSaleRequirements(categories []farmacia.DispenseCategory) (saleRequirement, error) {
+	var req saleRequirement
+	for _, category := range categories {
+		rule, err := farmacia.DispenseRule(category)
+		if err != nil {
+			return saleRequirement{}, err
+		}
+		if !rule.Required {
+			continue
+		}
+		req.Required = true
+		if rule.Kind == "" {
+			req.AnyKind = true
+			continue
+		}
+		present := false
+		for _, kind := range req.Kinds {
+			if kind == rule.Kind {
+				present = true
+				break
+			}
+		}
+		if !present {
+			req.Kinds = append(req.Kinds, rule.Kind)
+		}
+	}
+	return req, nil
+}
+
+func prescriptionRequirementMessage(req saleRequirement) string {
+	switch len(req.Kinds) {
+	case 1:
+		switch req.Kinds[0] {
+		case farmacia.PrescriptionArchivada:
+			return "Esta venta requiere receta archivada (psicotrópico)."
+		case farmacia.PrescriptionValorada:
+			return "Esta venta requiere receta valorada (estupefaciente)."
+		default:
+			return "Esta venta requiere receta médica."
+		}
+	case 2, 3:
+		return "La venta mezcla productos que requieren recetas de distinto tipo."
+	default:
+		if req.AnyKind {
+			return "Esta venta requiere receta médica."
+		}
+		return "Esta venta requiere una receta."
+	}
+}
+
+func prescriptionMatchesRequirement(p farmacia.Prescription, req saleRequirement) bool {
+	if !p.Kind.Valid() {
+		return false
+	}
+	if len(req.Kinds) == 0 {
+		return req.AnyKind
+	}
+	for _, kind := range req.Kinds {
+		if p.Kind != kind {
+			return false
+		}
+	}
+	return true
+}
+
+func availablePrescriptions(all []farmacia.Prescription, customerID int64, req saleRequirement, at time.Time) []farmacia.Prescription {
+	out := make([]farmacia.Prescription, 0)
+	if !req.Required {
+		return out
+	}
+	for _, p := range all {
+		if p.CustomerID != customerID {
+			continue
+		}
+		if !p.ValidOn(at) {
+			continue
+		}
+		if !prescriptionMatchesRequirement(p, req) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func validPoliciesForCustomer(all []farmacia.PatientPolicy, customerID int64, at time.Time) []farmacia.PatientPolicy {
+	out := make([]farmacia.PatientPolicy, 0)
+	if customerID <= 0 {
+		return out
+	}
+	for _, policy := range all {
+		if policy.CustomerID != customerID || !policy.ValidOn(at) {
+			continue
+		}
+		out = append(out, policy)
+	}
+	return out
+}
+
+func findPrescription(all []farmacia.Prescription, id int64) (farmacia.Prescription, bool) {
+	for _, p := range all {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return farmacia.Prescription{}, false
+}
+
+func findPolicy(all []farmacia.PatientPolicy, id int64) (farmacia.PatientPolicy, bool) {
+	for _, policy := range all {
+		if policy.ID == id {
+			return policy, true
+		}
+	}
+	return farmacia.PatientPolicy{}, false
+}
+
+func insurerNameByID(insurers []farmacia.Insurer, id int64) string {
+	for _, insurer := range insurers {
+		if insurer.ID == id {
+			return insurer.Name
+		}
+	}
+	return fmt.Sprintf("Aseguradora #%d", id)
+}
+
+func (m *salesModel) refreshSaleContext() {
+	data := m.data.Get()
+	h := m.header.Get()
+	now := time.Now().UTC()
+	customerID := parseBranchID(h.CustomerID)
+
+	categories := make([]farmacia.DispenseCategory, 0)
+	for _, row := range m.cartRows.Get() {
+		if row.Product.ID > 0 {
+			categories = append(categories, row.Product.DispenseCategory)
+		}
+	}
+	req, err := analyzeSaleRequirements(categories)
+	if err != nil {
+		req.Required = true
+	}
+	m.prescriptionRequired.Set(req.Required)
+	if req.Required {
+		m.prescriptionHint.Set(prescriptionRequirementMessage(req) + " Elegí una receta vigente del paciente.")
+	} else {
+		m.prescriptionHint.Set("")
+	}
+
+	available := availablePrescriptions(data.Prescriptions, customerID, req, now)
+	prescriptionOptions := []fluidui.SelectOption{{Value: "0", Label: "Sin receta"}}
+	for _, p := range available {
+		label := fmt.Sprintf("Receta #%d · %s", p.ID, prescriptionKindLabel(p.Kind))
+		if strings.TrimSpace(p.RecetarioNumber) != "" {
+			label += " · " + strings.TrimSpace(p.RecetarioNumber)
+		}
+		label += " · vence " + dateFieldLabel(p.ValidUntil)
+		prescriptionOptions = append(prescriptionOptions, fluidui.SelectOption{
+			Value: strconv.FormatInt(p.ID, 10), Label: label,
+		})
+	}
+	m.prescriptionOptions.Set(prescriptionOptions)
+
+	policies := validPoliciesForCustomer(data.PatientPolicies, customerID, now)
+	m.coverageAvailable.Set(len(policies) > 0)
+	policyOptions := []fluidui.SelectOption{{Value: "0", Label: "Sin cobertura"}}
+	for _, policy := range policies {
+		label := fmt.Sprintf("%s · %d%%", insurerNameByID(data.Insurers, policy.InsurerID), policy.CoveragePercent)
+		if affiliate := strings.TrimSpace(policy.AffiliateNumber); affiliate != "" {
+			label += " · " + affiliate
+		}
+		if !policy.ValidTo.IsZero() {
+			label += " · hasta " + dateFieldLabel(policy.ValidTo)
+		}
+		policyOptions = append(policyOptions, fluidui.SelectOption{
+			Value: strconv.FormatInt(policy.ID, 10), Label: label,
+		})
+	}
+	m.policyOptions.Set(policyOptions)
+	policyID := parseBranchID(h.PolicyID)
+
+	total := m.totalCents.Get()
+	due := total
+	if policyID > 0 {
+		if policy, ok := findPolicy(data.PatientPolicies, policyID); ok && policy.CustomerID == customerID && policy.ValidOn(now) {
+			covered, copay, err := farmacia.CoverageSplit(total, policy.CoveragePercent)
+			if err != nil {
+				covered, copay = 0, total
+			}
+			due = copay
+			m.coverageApplied.Set(true)
+			m.coveredText.Set(formatPesos(covered))
+			m.copayText.Set(formatPesos(copay))
+		} else {
+			m.coverageApplied.Set(false)
+			m.coveredText.Set(formatPesos(0))
+			m.copayText.Set(formatPesos(total))
+		}
+	} else {
+		m.coverageApplied.Set(false)
+		m.coveredText.Set(formatPesos(0))
+		m.copayText.Set(formatPesos(total))
+	}
+	m.dueCents.Set(due)
+	m.dueText.Set(formatPesos(due))
 	m.refreshPayments()
 }
 
@@ -436,7 +680,7 @@ func (m *salesModel) refreshPayments() {
 			paid += cents
 		}
 	}
-	total := m.totalCents.Get()
+	total := m.dueCents.Get()
 	m.paidText.Set("Pagado: " + formatPesos(paid))
 	remaining := total - paid
 	switch {
@@ -588,6 +832,66 @@ func (m *salesModel) saveSale(h saleHeaderForm) error {
 		})
 	}
 
+	now := time.Now().UTC()
+	categories := make([]farmacia.DispenseCategory, 0, len(lines))
+	for _, line := range lines {
+		if product, ok := products[line.ProductID]; ok {
+			categories = append(categories, product.DispenseCategory)
+		}
+	}
+	req, err := analyzeSaleRequirements(categories)
+	if err != nil {
+		return errors.New(userMessage(err))
+	}
+	var prescriptionID int64
+	if req.Required {
+		selectedID := parseBranchID(h.PrescriptionID)
+		if selectedID <= 0 {
+			return errors.New(prescriptionRequirementMessage(req))
+		}
+		prescription, ok := findPrescription(data.Prescriptions, selectedID)
+		if !ok {
+			return errors.New("La receta elegida ya no existe.")
+		}
+		if prescription.CustomerID != customerID {
+			return errors.New("La receta elegida no pertenece al cliente de la venta.")
+		}
+		for _, category := range categories {
+			rule, err := farmacia.DispenseRule(category)
+			if err != nil {
+				return errors.New(userMessage(err))
+			}
+			if !rule.Required {
+				continue
+			}
+			if _, err := farmacia.ValidateDispense(category, &prescription, now); err != nil {
+				return errors.New(userMessage(err))
+			}
+		}
+		prescriptionID = prescription.ID
+	}
+
+	var coverage *farmacia.SaleCoverage
+	if policyID := parseBranchID(h.PolicyID); policyID > 0 {
+		if customerID <= 0 {
+			return errors.New("Elegí el cliente de la venta para aplicar la cobertura.")
+		}
+		policy, ok := findPolicy(data.PatientPolicies, policyID)
+		if !ok {
+			return errors.New("La póliza elegida ya no existe.")
+		}
+		if policy.CustomerID != customerID {
+			return errors.New(userMessage(storage.ErrPolicyCustomerMismatch))
+		}
+		if !policy.ValidOn(now) {
+			return errors.New(userMessage(farmacia.ErrPolicyNotValid))
+		}
+		coverage = &farmacia.SaleCoverage{
+			PolicyID:            policy.ID,
+			AuthorizationNumber: strings.TrimSpace(h.AuthorizationNumber),
+		}
+	}
+
 	paymentDrafts := m.payments.Get()
 	if len(paymentDrafts) == 0 {
 		return errors.New(userMessage(farmacia.ErrNoPayments))
@@ -618,14 +922,16 @@ func (m *salesModel) saveSale(h saleHeaderForm) error {
 	}
 
 	saved, err := m.store.Sell(farmacia.Sale{
-		BranchID:      branchID,
-		PointOfSaleID: posID,
-		CashSessionID: session.ID,
-		CustomerID:    customerID,
-		SoldAt:        time.Now().UTC(),
-		DocType:       docType,
-		Lines:         lines,
-		Payments:      payments,
+		BranchID:       branchID,
+		PointOfSaleID:  posID,
+		CashSessionID:  session.ID,
+		CustomerID:     customerID,
+		SoldAt:         now,
+		DocType:        docType,
+		Lines:          lines,
+		Payments:       payments,
+		PrescriptionID: prescriptionID,
+		Coverage:       coverage,
 	})
 	if err != nil {
 		return errors.New(userMessage(err))
@@ -894,13 +1200,13 @@ func dispenseCategoryPickerLabel(category farmacia.DispenseCategory) string {
 func dispenseSaleWarning(category farmacia.DispenseCategory) string {
 	switch category {
 	case farmacia.DispenseReceta:
-		return "Requiere receta médica (venta permitida; control en etapa 3)"
+		return "Requiere receta médica"
 	case farmacia.DispenseArchivada:
-		return "Requiere receta archivada (venta permitida; control en etapa 3)"
+		return "Requiere receta archivada (psicotrópico)"
 	case farmacia.DispenseValorada:
-		return "Requiere receta valorada (venta permitida; control en etapa 3)"
+		return "Requiere receta valorada (estupefaciente)"
 	case farmacia.DispenseRestringido:
-		return "Expendio restringido (venta permitida; control en etapa 3)"
+		return "Requiere receta (expendio restringido)"
 	default:
 		return ""
 	}
@@ -1177,6 +1483,9 @@ func salePickerRow(m *salesModel, row saleProductRow) fluidui.Element {
 func saleCartView(m *salesModel) fluidui.Element {
 	docType := fluidui.FieldOf(m.header, func(h *saleHeaderForm) *string { return &h.DocType })
 	customer := fluidui.FieldOf(m.header, func(h *saleHeaderForm) *string { return &h.CustomerID })
+	prescription := fluidui.FieldOf(m.header, func(h *saleHeaderForm) *string { return &h.PrescriptionID })
+	policy := fluidui.FieldOf(m.header, func(h *saleHeaderForm) *string { return &h.PolicyID })
+	authorization := fluidui.FieldOf(m.header, func(h *saleHeaderForm) *string { return &h.AuthorizationNumber })
 	customerOptions := fluidui.Computed(m.data, func(data catalogData) []fluidui.SelectOption {
 		out := []fluidui.SelectOption{{Value: "0", Label: "Sin cliente"}}
 		for _, c := range data.Customers {
@@ -1214,6 +1523,31 @@ func saleCartView(m *salesModel) fluidui.Element {
 				fluidui.Select().ID(saleCustomerID).BindOptions(customerOptions).BindValue(customer).Fluid(),
 			).Label("Cliente (opcional)").Grow(1).Basis(fluidui.Px(0)),
 		).Gap(12).Align(fluidui.AlignStart),
+		fluidui.FlexColumn(
+			fluidui.Field(
+				fluidui.Select().ID(salePrescriptionID).BindOptions(m.prescriptionOptions).
+					BindValue(prescription).Fluid(),
+			).Label("Receta").Required().Grow(1),
+			fluidui.Text("").BindText(m.prescriptionHint).FontSize(11.5).Muted(),
+		).Gap(4).Fluid().BindVisible(m.prescriptionRequired),
+		fluidui.FlexColumn(
+			fluidui.FlexRow(
+				fluidui.Field(
+					fluidui.Select().ID(saleCoveragePolicyID).BindOptions(m.policyOptions).
+						BindValue(policy).Fluid(),
+				).Label("Cobertura").Grow(1).Basis(fluidui.Px(0)),
+				fluidui.Field(
+					fluidui.Input().ID(saleCoverageAuthID).BindValue(authorization).
+						Placeholder("Ej. AUT-12345").Fluid(),
+				).Label("Número de autorización").Grow(1).Basis(fluidui.Px(0)),
+			).Gap(12).Align(fluidui.AlignStart),
+			fluidui.FlexRow(
+				fluidui.Text("Cubierto:").FontSize(12).Muted(),
+				fluidui.Text("").BindText(m.coveredText).FontSize(12).Weight(600),
+				fluidui.Text("· Copago a cargo del paciente:").FontSize(12).Muted(),
+				fluidui.Text("").BindText(m.copayText).FontSize(12).Weight(600),
+			).Gap(6).Align(fluidui.AlignCenter),
+		).Gap(8).Fluid().BindVisible(m.coverageAvailable),
 		fluidui.FlexRow(
 			fluidui.Text("Pagos").FontSize(14).Weight(700),
 			fluidui.NewButton("Agregar pago", fluidui.ButtonProps{
@@ -1230,6 +1564,10 @@ func saleCartView(m *salesModel) fluidui.Element {
 				fluidui.Text("").BindText(m.remainingText).FontSize(12).Weight(600),
 			).Gap(8).Align(fluidui.AlignCenter),
 			fluidui.FlexRow(
+				fluidui.FlexRow(
+					fluidui.Text("A PAGAR").FontSize(11).Weight(700).Muted().BindVisible(m.coverageApplied),
+					fluidui.Text("").BindText(m.dueText).FontSize(14).Weight(700).BindVisible(m.coverageApplied),
+				).Gap(6).Align(fluidui.AlignCenter),
 				fluidui.Text("TOTAL").FontSize(11).Weight(700).Muted(),
 				fluidui.Text("").BindText(m.totalText).FontSize(22).Weight(700),
 			).Gap(8).Align(fluidui.AlignCenter),
