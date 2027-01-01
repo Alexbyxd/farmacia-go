@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-clasica-administrativa.html",
+  "handoffs": {
+    "01-clasica-administrativa.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-31T23:00:30.704Z",
+      "startedAt": "2026-12-31T23:00:40.181Z",
+      "implementedAt": "2026-12-31T23:31:50.986Z",
+      "note": "Implementado: tema light (01) y dark (03) en themes/farmacia.theme.json + window.Theme; pantalla Productos con listado (buscador, filtros, orden, paginación, stock con marca Bajo, acciones), ficha modal y formulario."
+    }
+  }
+}
