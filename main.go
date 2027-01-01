@@ -2,34 +2,78 @@ package main
 
 import (
 	"log"
+	"os"
+	"path/filepath"
 
+	"farmacia-go/internal/storage"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/window"
 )
 
 func main() {
-	name, greeting := fluidui.NewProperty(""), fluidui.NewProperty("Who are you?")
-	hello := func() fluidui.Element {
-		return fluidui.FlexColumn(
-			fluidui.Text("").BindText(greeting).FontSize(24).Weight(600),
-			fluidui.Input().Placeholder("Your name").BindValue(name).Fluid(),
-			fluidui.Button("Greet").Do(func() error {
-				greeting.Set("Hello, " + name.Get())
-				return nil
-			}),
-		).Padding(24).Gap(12)
+	dbPath, err := databasePath()
+	if err != nil {
+		log.Fatal(err)
 	}
 
+	store, err := storage.Open(dbPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	products, err := store.Products()
+	if err != nil {
+		store.Close()
+		log.Fatal(err)
+	}
+	lots, err := store.Lots()
+	if err != nil {
+		store.Close()
+		log.Fatal(err)
+	}
+	model := newProductsModel(store, products, lots)
+	shell := newAppShell()
+
 	app := application.New(application.Options{
-		Name: "farmacia-go",
+		Name: "Farmacia",
 		Mac:  application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		OnShutdown: func() {
+			store.Close()
+		},
 	})
 	app.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
-		Title: "farmacia-go", Width: 420, Height: 220,
-		Content: window.Content(hello),
+		Title: "Farmacia", Width: 1400, Height: 820,
+		Content: window.Content(func() fluidui.Element {
+			return appContent(model, shell)
+		}, window.Theme(appTheme()), window.WithView(func(v *window.View) {
+			if err := shell.bind(v.UI); err != nil {
+				log.Printf("sidebar: %v", err)
+			}
+		})),
 	})
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// databasePath returns FARMACIA_DB when set, otherwise the usual config path.
+func databasePath() (string, error) {
+	if path := os.Getenv("FARMACIA_DB"); path != "" {
+		if dir := filepath.Dir(path); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return "", err
+			}
+		}
+		return path, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dataDir := filepath.Join(dir, "farmacia-go")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "farmacia.db"), nil
 }
