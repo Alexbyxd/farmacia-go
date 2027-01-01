@@ -32,7 +32,12 @@ func main() {
 		store.Close()
 		log.Fatal(err)
 	}
-	model := newProductsModel(store, products, lots)
+	prices, err := store.Prices()
+	if err != nil {
+		store.Close()
+		log.Fatal(err)
+	}
+	model := newProductsModel(store, products, lots, prices)
 	shell := newAppShell()
 
 	app := application.New(application.Options{
