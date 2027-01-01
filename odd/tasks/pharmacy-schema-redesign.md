@@ -25,7 +25,7 @@ Riesgo: alto (item 1: datos almacenados y formato; item 3: la UI y el storage ac
 - T5 — S1, S5, S7 — inline — UI de venta y caja (carrito con FEFO, cobro, cierre de turno, devolución) — commit: acf392e
 - T6 — S1, S2, S6 — worker — Esquema, dominio y storage de la etapa 3 (médicos, recetas, ítems, dispensa de controlados con folio, coberturas en la venta) con tests, incluida la regla de receta obligatoria por categoría de expendio — commit: 8e5fee1
 - T7 — S1, S2, S7 — inline — UI de recetas y coberturas (carga y archivo de receta, dispensa de controlado, cobertura aplicada al cobro) — commit: 11afd65
-- T8 — S1-S7 — inline — Cierre: documentación del esquema en `docs/` o README, `gofmt`, `go vet ./internal/...`, `go test ./...` y CI verde — commit: —
+- T8 — S1-S7 — inline — Cierre: documentación del esquema en `docs/` o README, `gofmt`, `go vet ./internal/...`, `go test ./...` y CI verde — commit: f0432f6
 
 ## Log
 
