@@ -27,6 +27,16 @@ const (
 	customerBackID         = "customer-back"
 )
 
+var customerColumns = struct {
+	name, document, phone, address, actions tableColumn
+}{
+	name:     tableColumn{ID: "customers-col-name", Basis: 200, Min: 120, Grow: true},
+	document: tableColumn{ID: "customers-col-document", Basis: 170, Min: 120},
+	phone:    tableColumn{ID: "customers-col-phone", Basis: 140, Min: 100},
+	address:  tableColumn{ID: "customers-col-address", Basis: 200, Min: 110, Grow: true},
+	actions:  tableColumn{ID: "customers-col-actions", Basis: 90, Min: 90},
+}
+
 // customerForm is the editable shape of a customer.
 type customerForm struct {
 	ID        int64
@@ -166,20 +176,20 @@ func customerListView(m *customersModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Clientes").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(220)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nuevo cliente", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(customerNewButtonID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(4, 0, 12, 0).NoShrink()
+		}).ID(customerNewButtonID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(4, 0, 12, 0).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("NOMBRE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("DOCUMENTO", 170, fluidui.TextAlignStart),
-		headerCell("TELÉFONO", 140, fluidui.TextAlignStart),
-		headerCell("DIRECCIÓN", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("customers-table-header",
+		customerColumns.name.header("NOMBRE", fluidui.TextAlignStart),
+		customerColumns.document.header("DOCUMENTO", fluidui.TextAlignStart),
+		customerColumns.phone.header("TELÉFONO", fluidui.TextAlignStart),
+		customerColumns.address.header("DIRECCIÓN", fluidui.TextAlignStart),
+		customerColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(customer farmacia.Customer) fluidui.Element {
@@ -221,18 +231,14 @@ func customerListRow(m *customersModel, customer farmacia.Customer) fluidui.Elem
 		return "—"
 	}
 	document := customerDocTypeLabel(customer.DocType) + " " + customer.DocNumber
-	return fluidui.FlexRow(
-		fluidui.Text(customer.Name).FontSize(13).Weight(500).Truncate().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-		fluidui.Text(document).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(170)).NoShrink().Padding(0, 8),
-		fluidui.Text(valueOrDash(customer.Phone)).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
-		fluidui.Text(valueOrDash(customer.Address)).FontSize(12).Muted().Truncate().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-		fluidui.FlexRow(
+	return responsiveRow("customers-row",
+		customerColumns.name.cell(fluidui.Text(customer.Name).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+		customerColumns.document.cell(fluidui.Text(document).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		customerColumns.phone.cell(fluidui.Text(valueOrDash(customer.Phone)).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		customerColumns.address.cell(fluidui.Text(valueOrDash(customer.Address)).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		customerColumns.actions.cell(fluidui.FlexRow(
 			rowActionButton("customer-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(customer) }),
-		).Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+		).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 	).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 }
 
@@ -251,7 +257,7 @@ func customerFormView(m *customersModel) fluidui.Element {
 	})
 
 	formElement := fluidui.FormOf(m.form, m.saveCustomer,
-		fluidui.FlexRow(
+		formRow(
 			fluidui.Field(
 				fluidui.NewSelect(fluidui.SelectProps{Options: customerDocTypeOptions()}).
 					ID(customerDocTypeFieldID).BindValue(docType).Fluid(),
@@ -260,12 +266,12 @@ func customerFormView(m *customersModel) fluidui.Element {
 				fluidui.Input().ID(customerDocFieldID).BindValue(docNumber).
 					Placeholder("Ej. 1234567").Fluid(),
 			).Label("Número de documento").Required().Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
-		textFieldColumn("Nombre o razón social", customerNameFieldID, "Ej. Ana Pérez", name, true, ""),
-		fluidui.FlexRow(
+		),
+		formRow(textFieldColumn("Nombre o razón social", customerNameFieldID, "Ej. Ana Pérez", name, true, "")),
+		formRow(
 			textFieldColumn("Teléfono", customerPhoneFieldID, "Ej. 777-12345", phone, false, ""),
 			textFieldColumn("Dirección", customerAddressFieldID, "Ej. Av. 16 de Julio 1234", address, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexRow(
 			fluidui.NewButton("Guardar", fluidui.ButtonProps{
 				Icons: fluidui.IconSlots{Leading: lucide.Check},
@@ -290,7 +296,7 @@ func customerFormView(m *customersModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(780))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(780))
 
-	return fluidui.FlexColumn(inner).Padding(16, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 16, 20)
 }

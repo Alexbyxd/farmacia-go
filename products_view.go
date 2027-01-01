@@ -57,6 +57,21 @@ const (
 	colActionsWidth  = 184.0
 )
 
+// productColumns keeps the list header and every row on the same responsive
+// column specs. Secondary columns leave the row on narrow windows.
+var productColumns = struct {
+	code, name, category, laboratory, presentation, price, stock, actions tableColumn
+}{
+	code:         tableColumn{ID: "products-col-code", Basis: 94, Min: 84},
+	name:         tableColumn{ID: "products-col-name", Basis: 180, Min: 150, Grow: true},
+	category:     tableColumn{ID: "products-col-category", Basis: 170, Min: 105, HideBelow: 1000},
+	laboratory:   tableColumn{ID: "products-col-laboratory", Basis: 112, Min: 96, HideBelow: 1000},
+	presentation: tableColumn{ID: "products-col-presentation", Basis: 130, Min: 92, HideBelow: 1000},
+	price:        tableColumn{ID: "products-col-price", Basis: 108, Min: 92},
+	stock:        tableColumn{ID: "products-col-stock", Basis: 112, Min: 108},
+	actions:      tableColumn{ID: "products-col-actions", Basis: 184, Min: 182},
+}
+
 // productsModel holds the observable state of the Productos section.
 type productsModel struct {
 	store *storage.Store
@@ -316,28 +331,30 @@ func productListView(m *productsModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Productos").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(m.countText).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(m.countText).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(220)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nuevo producto", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(productNewButtonID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(productNewButtonID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
+
+	filters := fluidui.FlexRow(
+		fluidui.Text("Sucursal").FontSize(12).Muted().NoShrink(),
+		branchSelect(m),
+		packFilterSelect(m),
+		sortSelect(m),
+	).Wrap().Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(600)).MinWidth(fluidui.Px(280))
 
 	toolbar := fluidui.FlexRow(
 		fluidui.Input().
 			ID(productSearchID).
 			Placeholder("Buscar por nombre, genérico, código o laboratorio…").
 			BindValue(m.search).
-			Width(fluidui.Px(320)),
-		fluidui.FlexRow(
-			fluidui.Text("Sucursal").FontSize(12).Muted(),
-			branchSelect(m),
-			packFilterSelect(m),
-			sortSelect(m),
-		).Gap(8).Align(fluidui.AlignCenter),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(12).
-		Padding(20, 12).Background(fluidui.Solid(fluidui.ColorMuted)).NoShrink()
+			Grow(1).Basis(fluidui.Px(280)).MinWidth(fluidui.Px(200)),
+		filters,
+	).Wrap().Justify(fluidui.JustifyStart).Align(fluidui.AlignCenter).Gap(10).
+		Padding(12, 20).Background(fluidui.Solid(fluidui.ColorMuted)).NoShrink()
 
 	table := fluidui.FlexColumn(
 		productTableHeader(),
@@ -379,7 +396,7 @@ func branchSelect(m *productsModel) fluidui.Element {
 		ID(productBranchID).
 		BindOptions(options).
 		BindValue(m.branch).
-		Width(fluidui.Px(190))
+		Grow(1).Basis(fluidui.Px(170)).MinWidth(fluidui.Px(140))
 }
 
 func packFilterSelect(m *productsModel) fluidui.Element {
@@ -397,7 +414,7 @@ func packFilterSelect(m *productsModel) fluidui.Element {
 		ID(productPackID).
 		BindOptions(options).
 		BindValue(m.pack).
-		Width(fluidui.Px(190))
+		Grow(1).Basis(fluidui.Px(170)).MinWidth(fluidui.Px(140))
 }
 
 func sortSelect(m *productsModel) fluidui.Element {
@@ -407,29 +424,21 @@ func sortSelect(m *productsModel) fluidui.Element {
 			{Value: "name", Label: "Ordenar por nombre"},
 			{Value: "price", Label: "Ordenar por precio"},
 		},
-	}).ID(productSortID).BindValue(m.sortBy).Width(fluidui.Px(180))
+	}).ID(productSortID).BindValue(m.sortBy).
+		Grow(1).Basis(fluidui.Px(190)).MinWidth(fluidui.Px(150))
 }
 
 func productTableHeader() fluidui.Element {
-	return fluidui.FlexRow(
-		headerCell("CÓDIGO", colCodeWidth, fluidui.TextAlignStart),
-		headerCell("PRODUCTO / DCI", 0, fluidui.TextAlignStart).
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("CATEGORÍA", colCategoryWidth, fluidui.TextAlignStart),
-		headerCell("LABORATORIO", colLabWidth, fluidui.TextAlignStart),
-		headerCell("PRESENTACIÓN", colPackWidth, fluidui.TextAlignStart),
-		headerCell("PRECIO", colPriceWidth, fluidui.TextAlignEnd),
-		headerCell("STOCK", colStockWidth, fluidui.TextAlignEnd),
-		headerCell("ACCIONES", colActionsWidth, fluidui.TextAlignEnd),
+	return responsiveRow("products-table-header",
+		productColumns.code.header("CÓDIGO", fluidui.TextAlignStart),
+		productColumns.name.header("PRODUCTO / DCI", fluidui.TextAlignStart),
+		productColumns.category.header("CATEGORÍA", fluidui.TextAlignStart),
+		productColumns.laboratory.header("LABORATORIO", fluidui.TextAlignStart),
+		productColumns.presentation.header("PRESENTACIÓN", fluidui.TextAlignStart),
+		productColumns.price.header("PRECIO", fluidui.TextAlignEnd),
+		productColumns.stock.header("STOCK", fluidui.TextAlignEnd),
+		productColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
-}
-
-func headerCell(text string, width float64, align fluidui.TextAlign) fluidui.Element {
-	cell := fluidui.Text(text).FontSize(11).Weight(700).Muted().TextAlign(align).Padding(0, 8)
-	if width > 0 {
-		cell = cell.Width(fluidui.Px(width)).NoShrink()
-	}
-	return cell
 }
 
 func productList(m *productsModel) fluidui.Element {
@@ -457,42 +466,36 @@ func productListRow(m *productsModel, row productRow) fluidui.Element {
 		fluidui.FlexRow(nameButton).ClipContent().Grow(1).MinWidth(fluidui.Px(0)),
 		fluidui.Text(genericName).FontSize(11).Muted().Truncate().Padding(0, 8),
 	).Gap(0).Justify(fluidui.JustifyCenter).
-		Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(2, 2)
+		MinWidth(fluidui.Px(0)).Padding(2, 2)
 
 	stockChildren := []fluidui.Element{
-		fluidui.Text(fmt.Sprintf("%d u.", row.Stock)).Weight(500),
+		fluidui.Text(fmt.Sprintf("%d u.", row.Stock)).Weight(500).Truncate(),
 	}
 	if isLowStock(row.Stock, product.MinStock) {
 		stockChildren = append(stockChildren, fluidui.NewBadge("Bajo", fluidui.Destructive))
 	}
 	stockCell := fluidui.FlexRow(stockChildren...).
-		Gap(6).Align(fluidui.AlignCenter).Justify(fluidui.JustifyEnd).
-		Width(fluidui.Px(colStockWidth)).NoShrink().Padding(0, 8)
+		Gap(6).Align(fluidui.AlignCenter).Justify(fluidui.JustifyEnd).Padding(0, 8)
 
 	actions := fluidui.FlexRow(
 		rowActionButton("product-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(row) }),
 		rowActionButton("product-delete", "Eliminar", lucide.Trash, true, func() { m.askDelete(product) }),
-	).Gap(6).Justify(fluidui.JustifyEnd).Width(fluidui.Px(colActionsWidth)).NoShrink().Padding(0, 8)
+	).Gap(6).Justify(fluidui.JustifyEnd).Padding(0, 8)
 
 	laboratory := strings.TrimSpace(row.LaboratoryName)
 	if laboratory == "" {
 		laboratory = "—"
 	}
 
-	return fluidui.FlexRow(
-		fluidui.Text(product.Code).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(colCodeWidth)).NoShrink().Padding(0, 8),
-		nameCell,
-		fluidui.Text(dispenseCategoryLabel(product.DispenseCategory)).FontSize(11.5).
-			Width(fluidui.Px(colCategoryWidth)).NoShrink().Padding(0, 8),
-		fluidui.Text(laboratory).FontSize(12).Muted().Truncate().
-			Width(fluidui.Px(colLabWidth)).NoShrink().Padding(0, 8),
-		fluidui.Text(packagingLabel(product)).FontSize(11.5).Muted().
-			Width(fluidui.Px(colPackWidth)).NoShrink().Padding(0, 8),
-		fluidui.Text(formatPesos(row.PriceCents)).Weight(600).TextAlign(fluidui.TextAlignEnd).
-			Width(fluidui.Px(colPriceWidth)).NoShrink().Padding(0, 8),
-		stockCell,
-		actions,
+	return responsiveRow("products-row",
+		productColumns.code.cell(fluidui.Text(product.Code).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		productColumns.name.cell(nameCell),
+		productColumns.category.cell(fluidui.Text(dispenseCategoryLabel(product.DispenseCategory)).FontSize(11.5).Truncate().Padding(0, 8)),
+		productColumns.laboratory.cell(fluidui.Text(laboratory).FontSize(12).Muted().Truncate().Padding(0, 8)),
+		productColumns.presentation.cell(fluidui.Text(packagingLabel(product)).FontSize(11.5).Muted().Truncate().Padding(0, 8)),
+		productColumns.price.cell(fluidui.Text(formatPesos(row.PriceCents)).Weight(600).TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+		productColumns.stock.cell(stockCell),
+		productColumns.actions.cell(actions),
 	).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 }
 
@@ -614,9 +617,9 @@ func productListFooter(m *productsModel) fluidui.Element {
 	}).ID(productNextID).BindEnabled(m.canNext)
 
 	return fluidui.FlexRow(
-		fluidui.Text("").BindText(m.pagerInfo).FontSize(12).Muted(),
+		fluidui.Text("").BindText(m.pagerInfo).FontSize(12).Muted().Truncate(),
 		fluidui.FlexRow(
-			fluidui.Text("Filas por página").FontSize(12).Muted(),
+			fluidui.Text("Filas por página").FontSize(12).Muted().NoShrink(),
 			pagerSize,
 			fluidui.FlexRow(
 				prev,
@@ -624,8 +627,9 @@ func productListFooter(m *productsModel) fluidui.Element {
 					Width(fluidui.Px(30)).TextAlign(fluidui.TextAlignCenter),
 				next,
 			).Gap(4).Align(fluidui.AlignCenter),
-		).Gap(14).Align(fluidui.AlignCenter),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(12, 20, 18, 20).NoShrink()
+		).Wrap().Gap(10).Align(fluidui.AlignCenter),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).
+		Padding(12, 20, 18, 20).NoShrink()
 }
 
 func productFormView(m *productsModel) fluidui.Element {
@@ -671,36 +675,36 @@ func productFormView(m *productsModel) fluidui.Element {
 	).Label("Categoría de expendio").Required().Grow(1).Basis(fluidui.Px(0))
 
 	formElement := fluidui.FormOf(m.form, m.saveProduct,
-		fluidui.FlexRow(
+		formRow(
 			codeColumn,
 			textFieldColumn("Nombre", productNameFieldID, "Ej. Ibuprofeno 400 mg", name, true,
 				"Tal como figura en la caja."),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Nombre genérico (DCI)", productGenericFieldID, "Ej. Ibuprofeno", generic, false, ""),
 			textFieldColumn("Registro sanitario", productRegistroFieldID, "Ej. RS-12345", registro, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			categoryField,
 			textFieldColumn("Laboratorio", productLabFieldID, "Ej. Genfar", laboratory, false,
 				"Se crea si todavía no existe."),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Forma farmacéutica", productFormFieldID, "Ej. Tableta", form, false, ""),
 			textFieldColumn("Concentración", productStrengthFieldID, "Ej. 400 mg", strength, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Unidades por caja", productPackFieldID, "Ej. 20", packSize, true,
 				"Se usa para mostrar cajas y sueltas."),
 			textFieldColumn("Unidad", productUnitFieldID, "Ej. tableta", unit, false, ""),
 			textFieldColumn("Stock mínimo", productMinStockFieldID, "Ej. 10", minStock, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexColumn(
 			fluidui.Field(
 				fluidui.Input().ID(productPriceFieldID).BindValue(price).Placeholder("2599,00").Fluid(),
-			).Label("Precio por unidad ($)").Grow(1),
+			).Label("Precio por unidad ($)"),
 			fluidui.Text("").BindText(priceHelp).FontSize(11.5).Muted(),
-		).Gap(4).Grow(1).Basis(fluidui.Px(0)),
+		).Gap(4).Fluid(),
 		fluidui.FlexRow(
 			fluidui.NewButton("Guardar", fluidui.ButtonProps{
 				Icons: fluidui.IconSlots{Leading: lucide.Check},
@@ -725,9 +729,9 @@ func productFormView(m *productsModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(820))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(820))
 
-	return fluidui.FlexColumn(inner).Padding(24, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 24, 20)
 }
 
 func textFieldColumn(label, id, placeholder string, ref fluidui.Ref[string], required bool, help string) fluidui.Element {
@@ -853,31 +857,31 @@ func productDetailDialog(m *productsModel) fluidui.Element {
 		fluidui.FlexRow(
 			detailFieldHalf("Código", code),
 			detailFieldHalf("Categoría de expendio", category),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Nombre genérico (DCI)", generic),
 			detailFieldHalf("Laboratorio", laboratory),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Forma farmacéutica", form),
 			detailFieldHalf("Concentración", strength),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Presentación", presentation),
 			detailFieldHalf("Unidad", unit),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Registro sanitario", registro),
 			detailFieldHalf("Stock mínimo", minStock),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Precio por unidad", unitPrice),
 			detailFieldHalf("Precio por caja", boxPrice),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Sucursal", branch),
 			detailFieldHalf("Stock disponible", stock),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.NewSeparator(),
 		fluidui.Text("LOTES EN LA SUCURSAL").FontSize(11).Weight(700).Muted(),
 		fluidui.FlexRow(
@@ -921,5 +925,5 @@ func detailField(label string, value fluidui.Ref[string]) fluidui.Element {
 }
 
 func detailFieldHalf(label string, value fluidui.Ref[string]) fluidui.Element {
-	return detailField(label, value).Grow(1).Basis(fluidui.Px(0))
+	return detailField(label, value).Grow(1).Basis(fluidui.Px(190)).MinWidth(fluidui.Px(140))
 }

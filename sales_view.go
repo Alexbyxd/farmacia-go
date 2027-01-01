@@ -65,6 +65,16 @@ const (
 	saleVoidCancelID  = "sale-void-cancel"
 )
 
+var saleReceiptColumns = struct {
+	product, lot, quantity, price, subtotal tableColumn
+}{
+	product:  tableColumn{ID: "sale-receipt-col-product", Basis: 220, Min: 140, Grow: true},
+	lot:      tableColumn{ID: "sale-receipt-col-lot", Basis: 220, Min: 110},
+	quantity: tableColumn{ID: "sale-receipt-col-quantity", Basis: 70, Min: 55},
+	price:    tableColumn{ID: "sale-receipt-col-price", Basis: 110, Min: 85},
+	subtotal: tableColumn{ID: "sale-receipt-col-subtotal", Basis: 120, Min: 90},
+}
+
 // ventasModel groups the three Ventas tabs: sale, cash and customers.
 type ventasModel struct {
 	tab       *fluidui.Property[string]
@@ -1354,20 +1364,26 @@ func saleTabView(m *salesModel, goToCash func()) fluidui.Element {
 		}
 	})
 
-	header := fluidui.FlexRow(
-		fluidui.FlexColumn(
-			fluidui.Text("Venta").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(sessionBadge).FontSize(12).Muted(),
-		).Gap(2).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
+	saleFilters := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Sucursal").FontSize(12).Muted().NoShrink(),
 			fluidui.Select().ID(saleBranchFieldID).BindOptions(branchOptions).
-				BindValue(m.branch).Width(fluidui.Px(190)).NoShrink(),
+				BindValue(m.branch).Grow(1).Basis(fluidui.Px(140)).MinWidth(fluidui.Px(110)),
+		).Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(260)).MinWidth(fluidui.Px(210)),
+		fluidui.FlexRow(
 			fluidui.Text("Punto de venta").FontSize(12).Muted().NoShrink(),
 			fluidui.Select().ID(salePOSFieldID).BindOptions(posOptions).
-				BindValue(m.pos).Width(fluidui.Px(220)).NoShrink(),
-		).Gap(8).Align(fluidui.AlignCenter).NoShrink(),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(12).Padding(4, 0, 8, 0).NoShrink()
+				BindValue(m.pos).Grow(1).Basis(fluidui.Px(150)).MinWidth(fluidui.Px(120)),
+		).Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(290)).MinWidth(fluidui.Px(230)),
+	).Wrap().Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(560)).MinWidth(fluidui.Px(260))
+
+	header := fluidui.FlexRow(
+		fluidui.FlexColumn(
+			fluidui.Text("Venta").FontSize(24).Weight(700),
+			fluidui.Text("").BindText(sessionBadge).FontSize(12).Muted().Truncate(),
+		).Gap(2).Grow(1).Basis(fluidui.Px(180)).MinWidth(fluidui.Px(120)),
+		saleFilters,
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(12).Padding(4, 0, 8, 0).NoShrink()
 
 	return fluidui.FlexColumn(
 		header,
@@ -1448,10 +1464,29 @@ func saleEditorView(m *salesModel, goToCash func()) fluidui.Element {
 			BindVisible(noPicker).Padding(8, 0),
 	).Gap(8).Width(fluidui.Px(410)).NoShrink().MinHeight(fluidui.Px(0))
 
+	cartArea := fluidui.ScrollArea(
+		fluidui.FlexColumn(saleCartView(m)).Fluid(),
+	).Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).MinWidth(fluidui.Px(0))
+
 	editor := fluidui.FlexRow(
 		picker,
-		saleCartView(m),
-	).Gap(16).Grow(1).MinHeight(fluidui.Px(0)).BindVisible(hasSession)
+		cartArea,
+	).Gap(16).Grow(1).MinHeight(fluidui.Px(0)).WithBeforeLayout(func(ui *fluidui.UI, w *fluidui.Widget) {
+		if w.Flex == nil || picker.Widget == nil || picker.Widget.Flex == nil {
+			return
+		}
+		if ui.Viewport.W > 0 && ui.Viewport.W < saleEditorStackBreakpoint {
+			w.Flex.Direction = fluidui.Column
+			picker.Widget.Flex.Width = fluidui.Percent(100)
+			picker.Widget.Flex.Height = fluidui.Px(190)
+			picker.Widget.Flex.NoShrink = true
+		} else {
+			w.Flex.Direction = fluidui.Row
+			picker.Widget.Flex.Width = fluidui.Px(410)
+			picker.Widget.Flex.Height = fluidui.Length{}
+			picker.Widget.Flex.NoShrink = true
+		}
+	}).BindVisible(hasSession)
 
 	return fluidui.FlexColumn(
 		noBranchCard,
@@ -1512,7 +1547,7 @@ func saleCartView(m *salesModel) fluidui.Element {
 		cartList,
 		fluidui.Text("Agregá productos desde la búsqueda.").FontSize(12).Muted().
 			BindVisible(m.cartEmpty),
-		fluidui.FlexRow(
+		formRow(
 			fluidui.Field(
 				fluidui.NewSelect(fluidui.SelectProps{Options: []fluidui.SelectOption{
 					{Value: string(farmacia.DocRecibo), Label: "Recibo"},
@@ -1522,7 +1557,7 @@ func saleCartView(m *salesModel) fluidui.Element {
 			fluidui.Field(
 				fluidui.Select().ID(saleCustomerID).BindOptions(customerOptions).BindValue(customer).Fluid(),
 			).Label("Cliente (opcional)").Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexColumn(
 			fluidui.Field(
 				fluidui.Select().ID(salePrescriptionID).BindOptions(m.prescriptionOptions).
@@ -1531,7 +1566,7 @@ func saleCartView(m *salesModel) fluidui.Element {
 			fluidui.Text("").BindText(m.prescriptionHint).FontSize(11.5).Muted(),
 		).Gap(4).Fluid().BindVisible(m.prescriptionRequired),
 		fluidui.FlexColumn(
-			fluidui.FlexRow(
+			formRow(
 				fluidui.Field(
 					fluidui.Select().ID(saleCoveragePolicyID).BindOptions(m.policyOptions).
 						BindValue(policy).Fluid(),
@@ -1540,13 +1575,13 @@ func saleCartView(m *salesModel) fluidui.Element {
 					fluidui.Input().ID(saleCoverageAuthID).BindValue(authorization).
 						Placeholder("Ej. AUT-12345").Fluid(),
 				).Label("Número de autorización").Grow(1).Basis(fluidui.Px(0)),
-			).Gap(12).Align(fluidui.AlignStart),
+			),
 			fluidui.FlexRow(
 				fluidui.Text("Cubierto:").FontSize(12).Muted(),
 				fluidui.Text("").BindText(m.coveredText).FontSize(12).Weight(600),
 				fluidui.Text("· Copago a cargo del paciente:").FontSize(12).Muted(),
 				fluidui.Text("").BindText(m.copayText).FontSize(12).Weight(600),
-			).Gap(6).Align(fluidui.AlignCenter),
+			).Wrap().Gap(6).Align(fluidui.AlignCenter),
 		).Gap(8).Fluid().BindVisible(m.coverageAvailable),
 		fluidui.FlexRow(
 			fluidui.Text("Pagos").FontSize(14).Weight(700),
@@ -1554,15 +1589,15 @@ func saleCartView(m *salesModel) fluidui.Element {
 				Variant: fluidui.Outline,
 				Icons:   fluidui.IconSlots{Leading: lucide.Plus},
 				OnClick: m.addPayment,
-			}).ID(saleAddPaymentID),
-		).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter),
+			}).ID(saleAddPaymentID).NoShrink(),
+		).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8),
 		paymentList,
 		fluidui.FlexRow(
 			fluidui.FlexRow(
 				fluidui.Text("").BindText(m.paidText).FontSize(12).Muted(),
 				fluidui.Text("·").Muted(),
 				fluidui.Text("").BindText(m.remainingText).FontSize(12).Weight(600),
-			).Gap(8).Align(fluidui.AlignCenter),
+			).Wrap().Gap(8).Align(fluidui.AlignCenter),
 			fluidui.FlexRow(
 				fluidui.FlexRow(
 					fluidui.Text("A PAGAR").FontSize(11).Weight(700).Muted().BindVisible(m.coverageApplied),
@@ -1571,7 +1606,7 @@ func saleCartView(m *salesModel) fluidui.Element {
 				fluidui.Text("TOTAL").FontSize(11).Weight(700).Muted(),
 				fluidui.Text("").BindText(m.totalText).FontSize(22).Weight(700),
 			).Gap(8).Align(fluidui.AlignCenter),
-		).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter),
+		).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8),
 		fluidui.FlexRow(
 			fluidui.NewButton("Guardar venta", fluidui.ButtonProps{
 				Icons: fluidui.IconSlots{Leading: lucide.Check},
@@ -1581,7 +1616,7 @@ func saleCartView(m *salesModel) fluidui.Element {
 				OnClick: m.resetEditor,
 			}).ID(saleClearID),
 		).Gap(8),
-	).Gap(8).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+	).Gap(8).Fluid().MinWidth(fluidui.Px(0))
 }
 
 func saleCartRowView(m *salesModel, row saleCartRow) fluidui.Element {
@@ -1639,7 +1674,7 @@ func salePaymentRowView(m *salesModel, draft *salePaymentDraft) fluidui.Element 
 		fluidui.Input().ID(salePaymentAmountID).BindValue(amount).Placeholder("Importe").
 			Width(fluidui.Px(110)).NoShrink(),
 		fluidui.Input().ID(salePaymentRefID).BindValue(reference).Placeholder("Referencia (opcional)").
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
+			Grow(1).Basis(fluidui.Px(120)).MinWidth(fluidui.Px(90)),
 		fluidui.NewButton("Quitar pago", fluidui.ButtonProps{
 			IconOnly: true,
 			Variant:  fluidui.Ghost,
@@ -1705,17 +1740,15 @@ func saleReceiptView(m *salesModel) fluidui.Element {
 			productCellChildren = append(productCellChildren,
 				fluidui.NewBadge(row.Warning, fluidui.Destructive).WithTooltip(row.Warning))
 		}
-		return fluidui.FlexRow(
-			fluidui.FlexColumn(productCellChildren...).Gap(2).
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-			fluidui.Text(row.LotLabel).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(220)).NoShrink(),
-			fluidui.Text(strconv.Itoa(row.Line.Quantity)+" u.").FontSize(12).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(70)).NoShrink(),
-			fluidui.Text(formatPesos(row.Line.UnitPriceCents)).FontSize(12).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(110)).NoShrink(),
-			fluidui.Text(formatPesos(row.Line.SubtotalCents)).FontSize(12).Weight(600).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(120)).NoShrink(),
+		return responsiveRow("sale-receipt-line-row",
+			saleReceiptColumns.product.cell(fluidui.FlexColumn(productCellChildren...).Gap(2)),
+			saleReceiptColumns.lot.cell(fluidui.Text(row.LotLabel).FontSize(12).Muted().Truncate()),
+			saleReceiptColumns.quantity.cell(fluidui.Text(strconv.Itoa(row.Line.Quantity)+" u.").FontSize(12).
+				TextAlign(fluidui.TextAlignEnd).Truncate()),
+			saleReceiptColumns.price.cell(fluidui.Text(formatPesos(row.Line.UnitPriceCents)).FontSize(12).
+				TextAlign(fluidui.TextAlignEnd).Truncate()),
+			saleReceiptColumns.subtotal.cell(fluidui.Text(formatPesos(row.Line.SubtotalCents)).FontSize(12).Weight(600).
+				TextAlign(fluidui.TextAlignEnd).Truncate()),
 		).Gap(8).Align(fluidui.AlignCenter).Fluid().Padding(4, 0)
 	}).Key(func(row saleReceiptRow) string { return strconv.FormatInt(row.Line.ID, 10) }).
 		ID(saleReceiptLinesID).Height(fluidui.Px(190))
@@ -1752,8 +1785,8 @@ func saleReceiptView(m *salesModel) fluidui.Element {
 					Icons:   fluidui.IconSlots{Leading: lucide.X},
 					OnClick: func() { m.voidOpen.Set(true) },
 				}).ID(saleReceiptVoidID).BindVisible(completed),
-			).Gap(8),
-		).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter),
+			).Wrap().Gap(8),
+		).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8),
 		fluidui.FlexRow(
 			fluidui.Text("").BindText(title).FontSize(24).Weight(700),
 			fluidui.NewBadge("Completada", fluidui.Secondary).BindText(statusLabel),
@@ -1768,33 +1801,30 @@ func saleReceiptView(m *salesModel) fluidui.Element {
 					detailFieldHalf("Sucursal", branchLabel),
 					detailFieldHalf("Punto de venta", posLabel),
 					detailFieldHalf("Comprobante", docLabel),
-				).Gap(18),
+				).Wrap().GapXY(10, 18).Align(fluidui.AlignStart),
 				fluidui.FlexRow(
 					detailFieldHalf("Cliente", customerLabel),
 					detailFieldHalf("Total", totalText),
-				).Gap(18),
+				).Wrap().GapXY(10, 18).Align(fluidui.AlignStart),
 			).Gap(10).Fluid(),
 		).Padding(16).Fluid(),
 		fluidui.Text("LÍNEAS DEL COMPROBANTE").FontSize(11).Weight(700).Muted(),
 		fluidui.FlexColumn(
-			fluidui.FlexRow(
-				fluidui.Text("PRODUCTO").FontSize(11).Weight(700).Muted().Grow(1).Basis(fluidui.Px(0)),
-				fluidui.Text("LOTE").FontSize(11).Weight(700).Muted().Width(fluidui.Px(220)).NoShrink(),
-				fluidui.Text("CANT.").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(70)).NoShrink(),
-				fluidui.Text("PRECIO").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(110)).NoShrink(),
-				fluidui.Text("SUBTOTAL").FontSize(11).Weight(700).Muted().TextAlign(fluidui.TextAlignEnd).
-					Width(fluidui.Px(120)).NoShrink(),
+			responsiveRow("sale-receipt-lines-header",
+				saleReceiptColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+				saleReceiptColumns.lot.header("LOTE", fluidui.TextAlignStart),
+				saleReceiptColumns.quantity.header("CANT.", fluidui.TextAlignEnd),
+				saleReceiptColumns.price.header("PRECIO", fluidui.TextAlignEnd),
+				saleReceiptColumns.subtotal.header("SUBTOTAL", fluidui.TextAlignEnd),
 			).Gap(8).Align(fluidui.AlignCenter).Padding(4, 8),
 			fluidui.NewSeparator(),
 			lines,
 		).Gap(4).Fluid(),
 		fluidui.Text("PAGOS").FontSize(11).Weight(700).Muted(),
 		fluidui.FlexColumn(fluidui.NewSeparator(), payments).Gap(4).Fluid(),
-	).Gap(12).Width(fluidui.Px(980))
+	).Gap(12).Fluid().MaxWidth(fluidui.Px(980))
 
-	return fluidui.FlexColumn(inner).Grow(1).MinHeight(fluidui.Px(0)).Align(fluidui.AlignStart).Padding(4, 0)
+	return scrollableFormPage(inner, 4, 0)
 }
 
 func saleReturnDialog(m *salesModel) fluidui.Element {

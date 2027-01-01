@@ -29,67 +29,93 @@ const (
 )
 
 // appShell is the window's navigation state: which page is showing and whether
-// the sidebar is collapsed.
+// the sidebar is collapsed. The sidebar collapses itself on narrow windows while
+// the toggle stays available for an explicit choice.
 type appShell struct {
 	nav       *fluidui.Nav
-	collapsed *fluidui.Property[bool]
+	sidebar   sidebarState
+	collapsed bool
+	view      *fluidui.UI
+
+	root      *fluidui.Widget
 	brand     *fluidui.Widget
+	brandText *fluidui.Widget
+	footer    *fluidui.Widget
 	toggle    *fluidui.Widget
 }
 
 func newAppShell() *appShell {
-	return &appShell{
-		nav:       fluidui.NewNav("products"),
-		collapsed: fluidui.NewProperty(false),
+	return &appShell{nav: fluidui.NewNav("products")}
+}
+
+// bind remembers the UI so a manual toggle can lay the sidebar out again.
+func (s *appShell) bind(view *fluidui.UI) error {
+	s.view = view
+	return nil
+}
+
+// prepareSidebar runs before each layout with the new viewport width, so the
+// auto-collapse takes effect in the same frame.
+func (s *appShell) prepareSidebar(ui *fluidui.UI) {
+	s.collapsed = s.sidebar.collapsedAt(ui.Viewport.W)
+	s.applySidebar()
+}
+
+// toggleSidebar flips the effective state and keeps that choice until the next
+// breakpoint crossing.
+func (s *appShell) toggleSidebar() {
+	width := 0.0
+	if s.view != nil {
+		width = s.view.Viewport.W
+	}
+	s.collapsed = s.sidebar.toggle(width, s.collapsed)
+	s.applySidebar()
+	if s.view != nil && s.view.Viewport.W > 0 && s.view.Viewport.H > 0 {
+		_ = s.view.Layout(s.view.Viewport)
 	}
 }
 
-// bind connects the collapsed property to the sidebar width and the parts that
-// change with it. The sidebar keeps its ID while its width moves between 208
-// and 60 pixels.
-func (s *appShell) bind(view *fluidui.UI) error {
-	_, err := fluidui.Bind(view, sidebarID, s.collapsed, fluidui.Target[bool]{
-		Name: "collapsed",
-		Apply: func(ui *fluidui.UI, control *fluidui.Widget, collapsed bool) error {
-			width := fluidui.Px(sidebarExpandedWidth)
-			if collapsed {
-				width = fluidui.Px(sidebarCollapsedWidth)
-			}
-			if control.Flex == nil {
-				control.Flex = &fluidui.FlexStyle{}
-			}
-			control.Flex.Width = width
-			if s.brand != nil {
-				if s.brand.Flex == nil {
-					s.brand.Flex = &fluidui.FlexStyle{}
-				}
-				if collapsed {
-					s.brand.Flex.Direction = fluidui.Column
-					s.brand.Flex.AlignItems = fluidui.AlignCenter
-					s.brand.Flex.Gap = 8
-					s.brand.Flex.Padding = fluidui.Edges{Top: 2, Bottom: 14}
-				} else {
-					s.brand.Flex.Direction = fluidui.Row
-					s.brand.Flex.AlignItems = fluidui.AlignCenter
-					s.brand.Flex.Gap = 10
-					s.brand.Flex.Padding = fluidui.Edges{Top: 2, Right: 4, Bottom: 14, Left: 4}
-				}
-			}
-			label := "Compactar menú"
-			if collapsed {
-				label = "Expandir menú"
-			}
-			if s.toggle != nil {
-				s.toggle.Text = label
-				s.toggle.Tooltip = label
-			}
-			if ui.Viewport.W > 0 && ui.Viewport.H > 0 {
-				return ui.Layout(ui.Viewport)
-			}
-			return nil
-		},
-	})
-	return err
+func (s *appShell) applySidebar() {
+	width := fluidui.Px(sidebarExpandedWidth)
+	if s.collapsed {
+		width = fluidui.Px(sidebarCollapsedWidth)
+	}
+	if s.root != nil {
+		if s.root.Flex == nil {
+			s.root.Flex = &fluidui.FlexStyle{}
+		}
+		s.root.Flex.Width = width
+	}
+	if s.brand != nil {
+		if s.brand.Flex == nil {
+			s.brand.Flex = &fluidui.FlexStyle{}
+		}
+		if s.collapsed {
+			s.brand.Flex.Direction = fluidui.Column
+			s.brand.Flex.AlignItems = fluidui.AlignCenter
+			s.brand.Flex.Gap = 8
+			s.brand.Flex.Padding = fluidui.Edges{Top: 2, Bottom: 14}
+		} else {
+			s.brand.Flex.Direction = fluidui.Row
+			s.brand.Flex.AlignItems = fluidui.AlignCenter
+			s.brand.Flex.Gap = 10
+			s.brand.Flex.Padding = fluidui.Edges{Top: 2, Right: 4, Bottom: 14, Left: 4}
+		}
+	}
+	if s.brandText != nil {
+		s.brandText.Hidden = s.collapsed
+	}
+	if s.footer != nil {
+		s.footer.Hidden = s.collapsed
+	}
+	label := "Compactar menú"
+	if s.collapsed {
+		label = "Expandir menú"
+	}
+	if s.toggle != nil {
+		s.toggle.Text = label
+		s.toggle.Tooltip = label
+	}
 }
 
 // sidebar builds the navigation column with the brand block, the destinations
@@ -116,7 +142,6 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	coverageCount := fluidui.Computed(models.products.data, func(data catalogData) string {
 		return strconv.Itoa(len(data.PatientPolicies))
 	})
-	notCollapsed := fluidui.Computed(shell.collapsed, func(collapsed bool) bool { return !collapsed })
 
 	mark := sidebarBrandMark()
 	name := sidebarText(sidebarBrand+"-name", "Farmacia Rivadavia", 13, 700, func(t fluidui.Theme) color.NRGBA {
@@ -124,11 +149,12 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	})
 	sub := sidebarText(sidebarBrand+"-sub", "Administración", 11, 400, sidebarMutedColor)
 	brandText := fluidui.FlexColumn(name, sub).Gap(2).
-		Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).BindVisible(notCollapsed)
+		Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0))
+	shell.brandText = brandText.Widget
 
 	toggle := fluidui.NewButton("Compactar menú", fluidui.ButtonProps{
 		Variant: fluidui.Ghost,
-		OnClick: func() { shell.collapsed.Set(!shell.collapsed.Get()) },
+		OnClick: func() { shell.toggleSidebar() },
 	}).ID(sidebarToggle).Size(26, 26).NoShrink().WithTooltip("Compactar menú")
 	toggle.Widget.PaintControl = paintSidebarToggle(shell)
 	shell.toggle = toggle.Widget
@@ -211,7 +237,8 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	footer := fluidui.FlexColumn(
 		sidebarRule(),
 		fluidui.FlexColumn(footerTitle, footerBody).Gap(2).Padding(12, 8, 0, 8).Fluid(),
-	).ID(sidebarFoot).Fluid().NoShrink().BindVisible(notCollapsed)
+	).ID(sidebarFoot).Fluid().NoShrink()
+	shell.footer = footer.Widget
 
 	root := fluidui.FlexColumn(
 		brandBlock,
@@ -223,6 +250,10 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	root.Widget.Paint = func(r *fluidui.Renderer, b fluidui.Rect) {
 		r.Fill(fluidui.Rect{X: b.X + b.W - 1, Y: b.Y, W: 1, H: b.H}, 0, r.Theme.SidebarBorder)
 	}
+	shell.root = root.Widget
+	root = root.WithBeforeLayout(func(ui *fluidui.UI, _ *fluidui.Widget) {
+		shell.prepareSidebar(ui)
+	})
 	return root
 }
 
@@ -265,7 +296,7 @@ func paintSidebarToggle(shell *appShell) func(*fluidui.Renderer, *fluidui.Widget
 		}
 		r.Border(b, 6, 1, t.SidebarBorder)
 		icon := lucide.ChevronsLeft
-		if shell.collapsed.Get() {
+		if shell.collapsed {
 			icon = lucide.ChevronsRight
 		}
 		const iconSize = 15.0
@@ -298,7 +329,7 @@ func paintNavItem(shell *appShell, page string, icon lucide.Icon, planned bool, 
 			r.Fill(b, 6, bg)
 		}
 		const iconSize = 18.0
-		if shell.collapsed.Get() {
+		if shell.collapsed {
 			iconRect := fluidui.Rect{X: b.X + (b.W-iconSize)/2, Y: b.Y + (b.H-iconSize)/2, W: iconSize, H: iconSize}
 			_ = r.DrawIcon(iconRect, icon, fluidui.IconOptions{Color: fg, StrokeWidth: 1.75})
 			return true

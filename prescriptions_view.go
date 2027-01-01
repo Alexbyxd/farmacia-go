@@ -87,6 +87,51 @@ func (m *recetasModel) backToList() {
 }
 
 // prescriberForm is the editable shape of a prescriber.
+var prescriberColumns = struct {
+	name, license, specialty, status, actions tableColumn
+}{
+	name:      tableColumn{ID: "prescribers-col-name", Basis: 200, Min: 120, Grow: true},
+	license:   tableColumn{ID: "prescribers-col-license", Basis: 150, Min: 100},
+	specialty: tableColumn{ID: "prescribers-col-specialty", Basis: 200, Min: 120},
+	status:    tableColumn{ID: "prescribers-col-status", Basis: 100, Min: 84},
+	actions:   tableColumn{ID: "prescribers-col-actions", Basis: 90, Min: 90},
+}
+
+var prescriptionColumns = struct {
+	date, kind, patient, prescriber, validity, archive, actions tableColumn
+}{
+	date:       tableColumn{ID: "prescriptions-col-date", Basis: 95, Min: 75},
+	kind:       tableColumn{ID: "prescriptions-col-kind", Basis: 140, Min: 105},
+	patient:    tableColumn{ID: "prescriptions-col-patient", Basis: 160, Min: 110, Grow: true},
+	prescriber: tableColumn{ID: "prescriptions-col-prescriber", Basis: 150, Min: 100, Grow: true, HideBelow: 940},
+	validity:   tableColumn{ID: "prescriptions-col-validity", Basis: 150, Min: 110, HideBelow: 1000},
+	archive:    tableColumn{ID: "prescriptions-col-archive", Basis: 115, Min: 95},
+	actions:    tableColumn{ID: "prescriptions-col-actions", Basis: 90, Min: 90},
+}
+
+var prescriptionItemColumns = struct {
+	product, name, quantity, instructions, remove tableColumn
+}{
+	product:      tableColumn{ID: "prescription-item-col-product", Basis: 180, Min: 140, Grow: true},
+	name:         tableColumn{ID: "prescription-item-col-name", Basis: 160, Min: 110, Grow: true},
+	quantity:     tableColumn{ID: "prescription-item-col-quantity", Basis: 72, Min: 60},
+	instructions: tableColumn{ID: "prescription-item-col-instructions", Basis: 160, Min: 110, Grow: true},
+	remove:       tableColumn{ID: "prescription-item-col-remove", Basis: 28, Min: 28},
+}
+
+var dispensingColumns = struct {
+	date, kind, folio, prescription, product, lot, quantity, dispensedBy tableColumn
+}{
+	date:         tableColumn{ID: "dispensing-col-date", Basis: 132, Min: 85},
+	kind:         tableColumn{ID: "dispensing-col-kind", Basis: 128, Min: 95},
+	folio:        tableColumn{ID: "dispensing-col-folio", Basis: 68, Min: 55},
+	prescription: tableColumn{ID: "dispensing-col-prescription", Basis: 120, Min: 90, Grow: true},
+	product:      tableColumn{ID: "dispensing-col-product", Basis: 130, Min: 100, Grow: true},
+	lot:          tableColumn{ID: "dispensing-col-lot", Basis: 100, Min: 75, HideBelow: 1000},
+	quantity:     tableColumn{ID: "dispensing-col-quantity", Basis: 66, Min: 55},
+	dispensedBy:  tableColumn{ID: "dispensing-col-dispensed-by", Basis: 120, Min: 90, Grow: true, HideBelow: 960},
+}
+
 type prescriberForm struct {
 	ID            int64
 	Name          string
@@ -593,20 +638,20 @@ func prescriberListView(m *prescribersModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Médicos prescriptores").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(240)).MinWidth(fluidui.Px(0)),
 		fluidui.NewButton("Nuevo médico", fluidui.ButtonProps{
 			Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 			OnClick: m.openNewForm,
-		}).ID(prescriberNewID),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+		}).ID(prescriberNewID).NoShrink(),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("NOMBRE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("MATRÍCULA", 150, fluidui.TextAlignStart),
-		headerCell("ESPECIALIDAD", 200, fluidui.TextAlignStart),
-		headerCell("ESTADO", 100, fluidui.TextAlignStart),
-		headerCell("ACCIONES", 90, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("prescribers-table-header",
+		prescriberColumns.name.header("NOMBRE", fluidui.TextAlignStart),
+		prescriberColumns.license.header("MATRÍCULA", fluidui.TextAlignStart),
+		prescriberColumns.specialty.header("ESPECIALIDAD", fluidui.TextAlignStart),
+		prescriberColumns.status.header("ESTADO", fluidui.TextAlignStart),
+		prescriberColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(p farmacia.Prescriber) fluidui.Element {
@@ -620,17 +665,14 @@ func prescriberListView(m *prescribersModel) fluidui.Element {
 			status = "Activo"
 			variant = fluidui.Secondary
 		}
-		return fluidui.FlexRow(
-			fluidui.Text(p.Name).FontSize(13).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(p.LicenseNumber).FontSize(12).Weight(600).Truncate().
-				Width(fluidui.Px(150)).NoShrink().Padding(0, 8),
-			fluidui.Text(specialty).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(200)).NoShrink().Padding(0, 8),
-			fluidui.FlexRow(fluidui.NewBadge(status, variant)).Width(fluidui.Px(100)).NoShrink(),
-			fluidui.FlexRow(
+		return responsiveRow("prescribers-row",
+			prescriberColumns.name.cell(fluidui.Text(p.Name).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+			prescriberColumns.license.cell(fluidui.Text(p.LicenseNumber).FontSize(12).Weight(600).Truncate().Padding(0, 8)),
+			prescriberColumns.specialty.cell(fluidui.Text(specialty).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			prescriberColumns.status.cell(fluidui.FlexRow(fluidui.NewBadge(status, variant))),
+			prescriberColumns.actions.cell(fluidui.FlexRow(
 				rowActionButton("prescriber-edit", "Editar", lucide.Pencil, false, func() { m.startEdit(p) }),
-			).Justify(fluidui.JustifyEnd).Width(fluidui.Px(90)).NoShrink().Padding(0, 8),
+			).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(p farmacia.Prescriber) string { return strconv.FormatInt(p.ID, 10) }).
 		ID(prescriberListID).Grow(1).MinHeight(fluidui.Px(0))
@@ -675,12 +717,12 @@ func prescriberFormView(m *prescribersModel) fluidui.Element {
 	})
 
 	formElement := fluidui.FormOf(m.form, m.savePrescriber,
-		fluidui.FlexRow(
+		formRow(
 			textFieldColumn("Nombre", prescriberNameFieldID, "Ej. Dra. María Pérez", name, true, ""),
 			textFieldColumn("Matrícula profesional", prescriberLicenseFieldID, "Ej. MP-12345", license, true,
 				"Registro profesional del médico (art. 55)."),
-		).Gap(12).Align(fluidui.AlignStart),
-		textFieldColumn("Especialidad", prescriberSpecialtyID, "Ej. Cardiología", specialty, false, ""),
+		),
+		formRow(textFieldColumn("Especialidad", prescriberSpecialtyID, "Ej. Cardiología", specialty, false, "")),
 		fluidui.FlexRow(
 			fluidui.Text("Médico activo").FontSize(13).Weight(500),
 			fluidui.Switch().ID(prescriberActiveID).BindChecked(active),
@@ -710,9 +752,9 @@ func prescriberFormView(m *prescribersModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(780))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(780))
 
-	return fluidui.FlexColumn(inner).Padding(16, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 16, 20)
 }
 
 func prescriptionsPage(m *prescriptionsModel) fluidui.Element {
@@ -738,26 +780,26 @@ func prescriptionListView(m *prescriptionsModel) fluidui.Element {
 	header := fluidui.FlexRow(
 		fluidui.FlexRow(
 			fluidui.Text("Recetas").FontSize(24).Weight(700),
-			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted(),
-		).Align(fluidui.AlignCenter).Gap(10),
+			fluidui.Text("").BindText(count).FontSize(12).Weight(500).Muted().Truncate(),
+		).Align(fluidui.AlignCenter).Gap(10).Grow(1).Basis(fluidui.Px(200)).MinWidth(fluidui.Px(0)),
 		fluidui.FlexRow(
 			fluidui.Select().ID(prescriptionKindFilterID).BindOptions(kindOptions).
-				BindValue(m.filterKind).Width(fluidui.Px(210)),
+				BindValue(m.filterKind).Grow(1).Basis(fluidui.Px(190)).MinWidth(fluidui.Px(150)),
 			fluidui.NewButton("Nueva receta", fluidui.ButtonProps{
 				Icons:   fluidui.IconSlots{Trailing: lucide.Plus},
 				OnClick: m.openNewForm,
-			}).ID(prescriptionNewID),
-		).Gap(8).Align(fluidui.AlignCenter),
-	).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Padding(16, 20, 12, 20).NoShrink()
+			}).ID(prescriptionNewID).NoShrink(),
+		).Gap(8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(360)).MinWidth(fluidui.Px(260)),
+	).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8).Padding(16, 20, 12, 20).NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("FECHA", 95, fluidui.TextAlignStart),
-		headerCell("TIPO", 140, fluidui.TextAlignStart),
-		headerCell("PACIENTE", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("PRESCRIPTOR", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("VIGENCIA", 150, fluidui.TextAlignStart),
-		headerCell("ARCHIVO", 115, fluidui.TextAlignStart),
-		headerCell("ACCIONES", 84, fluidui.TextAlignEnd),
+	tableHeader := responsiveRow("prescriptions-table-header",
+		prescriptionColumns.date.header("FECHA", fluidui.TextAlignStart),
+		prescriptionColumns.kind.header("TIPO", fluidui.TextAlignStart),
+		prescriptionColumns.patient.header("PACIENTE", fluidui.TextAlignStart),
+		prescriptionColumns.prescriber.header("PRESCRIPTOR", fluidui.TextAlignStart),
+		prescriptionColumns.validity.header("VIGENCIA", fluidui.TextAlignStart),
+		prescriptionColumns.archive.header("ARCHIVO", fluidui.TextAlignStart),
+		prescriptionColumns.actions.header("ACCIONES", fluidui.TextAlignEnd),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(m.visible, func(row prescriptionListRow) fluidui.Element {
@@ -765,22 +807,16 @@ func prescriptionListView(m *prescriptionsModel) fluidui.Element {
 		if row.Retained {
 			variant = fluidui.Secondary
 		}
-		return fluidui.FlexRow(
-			fluidui.Text(row.IssuedLabel).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(95)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.KindLabel).FontSize(12).Weight(600).Truncate().
-				Width(fluidui.Px(140)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.CustomerName).FontSize(13).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.PrescriberName).FontSize(12).Muted().Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.ValidLabel).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(150)).NoShrink().Padding(0, 8),
-			fluidui.FlexRow(fluidui.NewBadge(row.RetainedLabel, variant)).
-				Width(fluidui.Px(115)).NoShrink(),
-			fluidui.FlexRow(
+		return responsiveRow("prescriptions-row",
+			prescriptionColumns.date.cell(fluidui.Text(row.IssuedLabel).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			prescriptionColumns.kind.cell(fluidui.Text(row.KindLabel).FontSize(12).Weight(600).Truncate().Padding(0, 8)),
+			prescriptionColumns.patient.cell(fluidui.Text(row.CustomerName).FontSize(13).Weight(500).Truncate().Padding(0, 8)),
+			prescriptionColumns.prescriber.cell(fluidui.Text(row.PrescriberName).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			prescriptionColumns.validity.cell(fluidui.Text(row.ValidLabel).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			prescriptionColumns.archive.cell(fluidui.FlexRow(fluidui.NewBadge(row.RetainedLabel, variant))),
+			prescriptionColumns.actions.cell(fluidui.FlexRow(
 				rowActionButton("prescription-view", "Ver", lucide.Eye, false, func() { m.openDetail(row.Prescription) }),
-			).Justify(fluidui.JustifyEnd).Width(fluidui.Px(84)).NoShrink().Padding(0, 8),
+			).Justify(fluidui.JustifyEnd).Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(row prescriptionListRow) string {
 		return strconv.FormatInt(row.Prescription.ID, 10)
@@ -860,19 +896,16 @@ func prescriptionFormView(m *prescriptionsModel) fluidui.Element {
 	})
 	noItems := fluidui.Computed(m.items, func(items []*prescriptionItemDraft) bool { return len(items) == 0 })
 
-	itemHeader := fluidui.FlexRow(
-		fluidui.Text("PRODUCTO").FontSize(11).Weight(700).Muted().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(180)),
-		fluidui.Text("NOMBRE PRESCRIPTO").FontSize(11).Weight(700).Muted().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(150)),
-		fluidui.Text("CANT.").FontSize(11).Weight(700).Muted().Width(fluidui.Px(72)).NoShrink(),
-		fluidui.Text("INDICACIONES").FontSize(11).Weight(700).Muted().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(150)),
-		fluidui.FlexRow().Width(fluidui.Px(30)).NoShrink(),
+	itemHeader := responsiveRow("prescription-item-header",
+		prescriptionItemColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+		prescriptionItemColumns.name.header("NOMBRE PRESCRIPTO", fluidui.TextAlignStart),
+		prescriptionItemColumns.quantity.header("CANT.", fluidui.TextAlignStart),
+		prescriptionItemColumns.instructions.header("INDICACIONES", fluidui.TextAlignStart),
+		prescriptionItemColumns.remove.cell(fluidui.FlexRow()),
 	).Gap(8).Align(fluidui.AlignCenter).Padding(4, 0)
 
 	formElement := fluidui.FormOf(m.form, m.savePrescription,
-		fluidui.FlexRow(
+		formRow(
 			fluidui.Field(
 				fluidui.NewSelect(fluidui.SelectProps{Options: prescriptionKindOptions()}).
 					ID(prescriptionKindFieldID).BindValue(kind).Fluid(),
@@ -881,27 +914,27 @@ func prescriptionFormView(m *prescriptionsModel) fluidui.Element {
 				fluidui.Select().ID(prescriptionPrescriberID).BindOptions(prescriberOptions).
 					BindValue(prescriber).Fluid(),
 			).Label("Médico prescriptor").Required().Grow(1).Basis(fluidui.Px(0)),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			fluidui.Field(
 				fluidui.Select().ID(prescriptionCustomerID).BindOptions(customerOptions).
 					BindValue(customer).Fluid(),
 			).Label("Paciente / cliente").Grow(1).Basis(fluidui.Px(0)),
 			textFieldColumn("Recetario N°", prescriptionRecetarioID, "Ej. REC-0001", recetario, false, ""),
 			textFieldColumn("Folio", prescriptionFolioID, "Ej. 001234", folio, false, ""),
-		).Gap(12).Align(fluidui.AlignStart),
-		fluidui.FlexRow(
+		),
+		formRow(
 			textFieldColumn("Fecha de emisión", prescriptionIssuedID, "AAAA-MM-DD", issuedOn, true,
 				"También acepta DD/MM/AAAA."),
 			textFieldColumn("Vigente hasta", prescriptionValidID, "AAAA-MM-DD", validUntil, true,
 				"La emisión y el vencimiento incluyen el día."),
-		).Gap(12).Align(fluidui.AlignStart),
+		),
 		fluidui.FlexColumn(
-			fluidui.FlexRow(
+			formRow(
 				textFieldColumn("Documento del paciente", prescriptionPatientDocID, "Ej. CI 1234567", patientDoc, false, ""),
 				textFieldColumn("Domicilio del paciente", prescriptionPatientAddrID, "Ej. Calle 1 #234", patientAddress, false, ""),
 				textFieldColumn("Teléfono del paciente", prescriptionPatientPhoneID, "Ej. 77712345", patientPhone, false, ""),
-			).Gap(12).Align(fluidui.AlignStart),
+			),
 			fluidui.Text("Documento, domicilio y teléfono son obligatorios para recetas archivadas (psicotrópicos) y valoradas (estupefacientes).").
 				FontSize(11.5).Muted(),
 		).Gap(4),
@@ -916,8 +949,8 @@ func prescriptionFormView(m *prescriptionsModel) fluidui.Element {
 				Variant: fluidui.Outline,
 				Icons:   fluidui.IconSlots{Leading: lucide.Plus},
 				OnClick: m.addItem,
-			}).ID(prescriptionAddItemID),
-		).Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter),
+			}).ID(prescriptionAddItemID).NoShrink(),
+		).Wrap().Justify(fluidui.SpaceBetween).Align(fluidui.AlignCenter).Gap(8),
 		itemHeader,
 		fluidui.List(m.items, func(draft *prescriptionItemDraft) fluidui.Element {
 			return prescriptionItemRowView(m, draft, productOptions)
@@ -951,9 +984,9 @@ func prescriptionFormView(m *prescriptionsModel) fluidui.Element {
 		).Gap(4),
 		fluidui.NewSeparator(),
 		formElement,
-	).Gap(14).Width(fluidui.Px(1040))
+	).Gap(14).Fluid().MaxWidth(fluidui.Px(1040))
 
-	return fluidui.FlexColumn(inner).Padding(16, 20).Grow(1).Align(fluidui.AlignStart)
+	return scrollableFormPage(inner, 16, 20)
 }
 
 func prescriptionItemRowView(m *prescriptionsModel, draft *prescriptionItemDraft, productOptions fluidui.Ref[[]fluidui.SelectOption]) fluidui.Element {
@@ -961,24 +994,19 @@ func prescriptionItemRowView(m *prescriptionsModel, draft *prescriptionItemDraft
 	name := fluidui.FieldOf(draft.form, func(f *prescriptionItemForm) *string { return &f.PrescribedName })
 	quantity := fluidui.FieldOf(draft.form, func(f *prescriptionItemForm) *string { return &f.Quantity })
 	instructions := fluidui.FieldOf(draft.form, func(f *prescriptionItemForm) *string { return &f.Instructions })
-	return fluidui.FlexRow(
-		fluidui.Select().BindOptions(productOptions).BindValue(product).
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(180)),
-		fluidui.Input().BindValue(name).Placeholder("Nombre prescripto").Fluid().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(150)),
-		fluidui.Input().BindValue(quantity).Placeholder("1").
-			Width(fluidui.Px(72)).NoShrink(),
-		fluidui.Input().BindValue(instructions).Placeholder("Ej. cada 8 horas").Fluid().
-			Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(150)),
-		fluidui.NewButton("Quitar ítem", fluidui.ButtonProps{
+	return responsiveRow("prescription-item-row",
+		prescriptionItemColumns.product.cell(fluidui.Select().BindOptions(productOptions).BindValue(product)),
+		prescriptionItemColumns.name.cell(fluidui.Input().BindValue(name).Placeholder("Nombre prescripto")),
+		prescriptionItemColumns.quantity.cell(fluidui.Input().BindValue(quantity).Placeholder("1")),
+		prescriptionItemColumns.instructions.cell(fluidui.Input().BindValue(instructions).Placeholder("Ej. cada 8 horas")),
+		prescriptionItemColumns.remove.cell(fluidui.NewButton("Quitar ítem", fluidui.ButtonProps{
 			IconOnly: true,
 			Variant:  fluidui.Ghost,
 			Icons:    fluidui.IconSlots{Leading: lucide.X},
 			OnClick:  func() { m.removeItem(draft.ID) },
-		}).ID("prescription-item-remove").Size(28, 28).NoShrink().WithTooltip("Quitar ítem"),
+		}).ID("prescription-item-remove").Size(28, 28).NoShrink().WithTooltip("Quitar ítem")),
 	).Gap(8).Align(fluidui.AlignCenter).Fluid().Padding(4, 0)
 }
-
 func prescriptionDetailDialog(m *prescriptionsModel) fluidui.Element {
 	title := fluidui.Computed(m.detail, func(p farmacia.Prescription) string {
 		if p.ID == 0 {
@@ -1074,19 +1102,19 @@ func prescriptionDetailDialog(m *prescriptionsModel) fluidui.Element {
 		fluidui.FlexRow(
 			detailFieldHalf("Tipo", kind),
 			detailFieldHalf("Paciente", customer),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Prescriptor", prescriber),
 			detailFieldHalf("Estado de archivo", retained),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Emisión", issued),
 			detailFieldHalf("Vigencia hasta", valid),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		fluidui.FlexRow(
 			detailFieldHalf("Recetario", recetario),
 			detailFieldHalf("Folio", folio),
-		).Gap(20),
+		).Wrap().GapXY(10, 20).Align(fluidui.AlignStart),
 		detailField("Datos del paciente", patient),
 		detailField("Notas", notes),
 		fluidui.NewSeparator(),
@@ -1203,35 +1231,28 @@ func dispensingsPage(m *prescriptionsModel) fluidui.Element {
 		).Gap(2),
 	).Padding(16, 20, 12, 20).Fluid().NoShrink()
 
-	tableHeader := fluidui.FlexRow(
-		headerCell("FECHA", 132, fluidui.TextAlignStart),
-		headerCell("TIPO", 128, fluidui.TextAlignStart),
-		headerCell("FOLIO", 68, fluidui.TextAlignStart),
-		headerCell("RECETA", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("PRODUCTO", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
-		headerCell("LOTE", 100, fluidui.TextAlignStart),
-		headerCell("CANT.", 66, fluidui.TextAlignEnd),
-		headerCell("DISPENSÓ", 0, fluidui.TextAlignStart).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
+	tableHeader := responsiveRow("dispensings-table-header",
+		dispensingColumns.date.header("FECHA", fluidui.TextAlignStart),
+		dispensingColumns.kind.header("TIPO", fluidui.TextAlignStart),
+		dispensingColumns.folio.header("FOLIO", fluidui.TextAlignStart),
+		dispensingColumns.prescription.header("RECETA", fluidui.TextAlignStart),
+		dispensingColumns.product.header("PRODUCTO", fluidui.TextAlignStart),
+		dispensingColumns.lot.header("LOTE", fluidui.TextAlignStart),
+		dispensingColumns.quantity.header("CANT.", fluidui.TextAlignEnd),
+		dispensingColumns.dispensedBy.header("DISPENSÓ", fluidui.TextAlignStart),
 	).Align(fluidui.AlignCenter).Padding(11, 10).Fluid().NoShrink()
 
 	list := fluidui.List(rows, func(row dispensingRow) fluidui.Element {
-		return fluidui.FlexRow(
-			fluidui.Text(row.DateLabel).FontSize(11.5).Muted().Truncate().
-				Width(fluidui.Px(132)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.KindLabel).FontSize(12).Weight(600).Truncate().
-				Width(fluidui.Px(128)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.FolioLabel).FontSize(12).Weight(700).Truncate().
-				Width(fluidui.Px(68)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.PrescriptionLabel).FontSize(12).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.ProductName).FontSize(12.5).Weight(500).Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
-			fluidui.Text(row.LotLabel).FontSize(12).Muted().Truncate().
-				Width(fluidui.Px(100)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.QuantityLabel).FontSize(12).Weight(600).
-				TextAlign(fluidui.TextAlignEnd).Width(fluidui.Px(66)).NoShrink().Padding(0, 8),
-			fluidui.Text(row.DispensedBy).FontSize(12).Muted().Truncate().
-				Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)).Padding(0, 8),
+		return responsiveRow("dispensings-row",
+			dispensingColumns.date.cell(fluidui.Text(row.DateLabel).FontSize(11.5).Muted().Truncate().Padding(0, 8)),
+			dispensingColumns.kind.cell(fluidui.Text(row.KindLabel).FontSize(12).Weight(600).Truncate().Padding(0, 8)),
+			dispensingColumns.folio.cell(fluidui.Text(row.FolioLabel).FontSize(12).Weight(700).Truncate().Padding(0, 8)),
+			dispensingColumns.prescription.cell(fluidui.Text(row.PrescriptionLabel).FontSize(12).Truncate().Padding(0, 8)),
+			dispensingColumns.product.cell(fluidui.Text(row.ProductName).FontSize(12.5).Weight(500).Truncate().Padding(0, 8)),
+			dispensingColumns.lot.cell(fluidui.Text(row.LotLabel).FontSize(12).Muted().Truncate().Padding(0, 8)),
+			dispensingColumns.quantity.cell(fluidui.Text(row.QuantityLabel).FontSize(12).Weight(600).
+				TextAlign(fluidui.TextAlignEnd).Truncate().Padding(0, 8)),
+			dispensingColumns.dispensedBy.cell(fluidui.Text(row.DispensedBy).FontSize(12).Muted().Truncate().Padding(0, 8)),
 		).Align(fluidui.AlignCenter).Fluid().Padding(5, 0)
 	}).Key(func(row dispensingRow) string {
 		return strconv.FormatInt(row.Dispensing.ID, 10)
