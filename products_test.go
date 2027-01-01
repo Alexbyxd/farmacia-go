@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image/color"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -531,5 +532,352 @@ func TestRowActionPalette(t *testing.T) {
 				t.Errorf("rowActionPalette = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func testAppModels(t *testing.T, store *storage.Store) *appModels {
+	t.Helper()
+	data, err := loadCatalog(store)
+	if err != nil {
+		t.Fatalf("loadCatalog() error = %v", err)
+	}
+	return newAppModels(store, data)
+}
+
+func TestParseDateInput(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		want    time.Time
+		wantErr bool
+	}{
+		{name: "iso date", text: "2027-03-15", want: time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)},
+		{name: "bolivian day first", text: "15/03/2027", want: time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)},
+		{name: "trimmed", text: "  2027-03-15  ", want: time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)},
+		{name: "empty", text: "", wantErr: true},
+		{name: "not a date", text: "mañana", wantErr: true},
+		{name: "impossible day", text: "2027-02-30", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseDateInput(tt.text)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("parseDateInput(%q) = %v, want error", tt.text, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseDateInput(%q) error = %v", tt.text, err)
+			}
+			if !got.Equal(tt.want) {
+				t.Errorf("parseDateInput(%q) = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSaveBranchCreatesEditsAndValidates(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	models := testAppModels(t, store)
+	branches := models.branches
+
+	if err := branches.saveBranch(branchForm{Code: "", Name: "Casa central", IsActive: true}); err == nil || err.Error() != "El código es obligatorio." {
+		t.Fatalf("blank code error = %v, want El código es obligatorio.", err)
+	}
+	if err := branches.saveBranch(branchForm{Code: "B1", Name: "", IsActive: true}); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank name error = %v, want El nombre es obligatorio.", err)
+	}
+	if got, err := store.Branches(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid branch saved: branches = %v, err = %v", got, err)
+	}
+
+	if err := branches.saveBranch(branchForm{
+		Code: "B1", Name: "Casa central", Address: "Av. 16 de Julio 1", Phone: "777-1001", IsActive: true,
+	}); err != nil {
+		t.Fatalf("save new branch: %v", err)
+	}
+	stored, err := store.Branches()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Branches() = %+v, err = %v", stored, err)
+	}
+	branch := stored[0]
+	if branch.Code != "B1" || branch.Name != "Casa central" || branch.Address != "Av. 16 de Julio 1" || branch.Phone != "777-1001" || !branch.IsActive {
+		t.Fatalf("stored branch = %+v", branch)
+	}
+	if branches.mode.Get() != branchListPage || branches.editing.Get() {
+		t.Errorf("state after save = mode %q editing %v", branches.mode.Get(), branches.editing.Get())
+	}
+	if len(models.products.data.Get().Branches) != 1 {
+		t.Errorf("catalogue branches = %d, want 1", len(models.products.data.Get().Branches))
+	}
+
+	if err := branches.saveBranch(branchForm{Code: "B1", Name: "Duplicada", IsActive: true}); err == nil || err.Error() != "Ya existe una sucursal con ese código." {
+		t.Fatalf("duplicate code error = %v", err)
+	}
+	if got, _ := store.Branches(); len(got) != 1 {
+		t.Fatalf("duplicate branch saved: %+v", got)
+	}
+
+	branches.startEdit(branch)
+	branches.form.Update(func(f branchForm) branchForm {
+		f.Name = "Casa central renovada"
+		f.Address = "Calle Comercio 20"
+		f.IsActive = false
+		return f
+	})
+	if err := branches.saveBranch(branches.form.Get()); err != nil {
+		t.Fatalf("save edited branch: %v", err)
+	}
+	stored, err = store.Branches()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Branches() after edit = %+v, err = %v", stored, err)
+	}
+	edited := stored[0]
+	if edited.ID != branch.ID || edited.Name != "Casa central renovada" || edited.Address != "Calle Comercio 20" || edited.IsActive {
+		t.Errorf("edited branch = %+v", edited)
+	}
+}
+
+func TestSaveSupplierCreatesEditsAndValidates(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	models := testAppModels(t, store)
+	suppliers := models.suppliers
+
+	if err := suppliers.saveSupplier(supplierForm{Name: ""}); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank name error = %v", err)
+	}
+	if got, err := store.Suppliers(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid supplier saved: %+v, err = %v", got, err)
+	}
+
+	if err := suppliers.saveSupplier(supplierForm{
+		Name: "Droguería Andina", TaxID: "NIT-102030", Phone: "222-3344",
+		Email: "ventas@andina.bo", Address: "Zona Central 5", IsActive: true,
+	}); err != nil {
+		t.Fatalf("save new supplier: %v", err)
+	}
+	stored, err := store.Suppliers()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Suppliers() = %+v, err = %v", stored, err)
+	}
+	supplier := stored[0]
+	if supplier.Name != "Droguería Andina" || supplier.TaxID != "NIT-102030" || supplier.Phone != "222-3344" ||
+		supplier.Email != "ventas@andina.bo" || supplier.Address != "Zona Central 5" || !supplier.IsActive {
+		t.Fatalf("stored supplier = %+v", supplier)
+	}
+	if suppliers.mode.Get() != supplierListPage || suppliers.editing.Get() {
+		t.Errorf("state after save = mode %q editing %v", suppliers.mode.Get(), suppliers.editing.Get())
+	}
+	if len(models.products.data.Get().Suppliers) != 1 {
+		t.Errorf("catalogue suppliers = %d, want 1", len(models.products.data.Get().Suppliers))
+	}
+
+	suppliers.startEdit(supplier)
+	suppliers.form.Update(func(f supplierForm) supplierForm {
+		f.Phone = "222-9999"
+		f.Email = "compras@andina.bo"
+		f.IsActive = false
+		return f
+	})
+	if err := suppliers.saveSupplier(suppliers.form.Get()); err != nil {
+		t.Fatalf("save edited supplier: %v", err)
+	}
+	stored, err = store.Suppliers()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Suppliers() after edit = %+v, err = %v", stored, err)
+	}
+	edited := stored[0]
+	if edited.ID != supplier.ID || edited.Phone != "222-9999" || edited.Email != "compras@andina.bo" || edited.IsActive {
+		t.Errorf("edited supplier = %+v", edited)
+	}
+}
+
+func TestSavePurchaseReceivesStockAndShowsReceiptAndBranchLots(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatalf("save branch: %v", err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatalf("save supplier: %v", err)
+	}
+	product, err := store.SaveProduct(farmacia.Product{
+		Code: "FAR-1", Name: "Ibuprofeno 400 mg", GenericName: "Ibuprofeno",
+		PackSize: 20, DispenseCategory: farmacia.DispenseOTC, IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("save product: %v", err)
+	}
+	models := testAppModels(t, store)
+	purchases := models.purchases
+	purchases.openNewForm()
+	if len(purchases.lines.Get()) != 1 {
+		t.Fatalf("new purchase lines = %d, want 1", len(purchases.lines.Get()))
+	}
+
+	header := purchaseHeaderForm{
+		BranchID: strconv.FormatInt(branch.ID, 10), SupplierID: strconv.FormatInt(supplier.ID, 10),
+		Number: "REC-0001", ReceivedOn: "15/03/2027", Note: "Entrega inicial",
+	}
+	first := purchases.lines.Get()[0]
+	first.form.Set(purchaseLineForm{
+		ProductID: strconv.FormatInt(product.ID, 10), BatchNumber: "L1",
+		ExpiresOn: "2028-01-31", Quantity: "10", UnitCost: "12,50",
+	})
+	purchases.addLine()
+	second := purchases.lines.Get()[1]
+	second.form.Set(purchaseLineForm{
+		ProductID: strconv.FormatInt(product.ID, 10), BatchNumber: "L1",
+		ExpiresOn: "2028-01-31", Quantity: "5", UnitCost: "12,50",
+	})
+
+	if err := purchases.savePurchase(header); err != nil {
+		t.Fatalf("savePurchase() error = %v", err)
+	}
+	if purchases.mode.Get() != purchaseDetailPage {
+		t.Errorf("mode after save = %q, want %q", purchases.mode.Get(), purchaseDetailPage)
+	}
+	receipt := purchases.receipt.Get()
+	if receipt.ID == 0 || receipt.Number != "REC-0001" || receipt.BranchID != branch.ID ||
+		receipt.SupplierID != supplier.ID || receipt.TotalCents != 18750 || len(receipt.Items) != 2 {
+		t.Fatalf("saved receipt = %+v", receipt)
+	}
+	if !receipt.ReceivedAt.Equal(time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("received at = %v", receipt.ReceivedAt)
+	}
+	if receipt.Items[0].LotID == 0 || receipt.Items[0].LotID != receipt.Items[1].LotID {
+		t.Errorf("receipt items should reuse one lot: %+v", receipt.Items)
+	}
+	if receipt.Items[0].SubtotalCents != 12500 || receipt.Items[1].SubtotalCents != 6250 {
+		t.Errorf("receipt subtotals = %d, %d", receipt.Items[0].SubtotalCents, receipt.Items[1].SubtotalCents)
+	}
+
+	lots, err := store.LotsByBranch(branch.ID)
+	if err != nil || len(lots) != 1 {
+		t.Fatalf("LotsByBranch() = %+v, err = %v", lots, err)
+	}
+	if lots[0].ID != receipt.Items[0].LotID || lots[0].QuantityOnHand != 15 || lots[0].InitialQuantity != 15 {
+		t.Errorf("reused lot = %+v", lots[0])
+	}
+	if got := purchases.branchLots.Get(); len(got) != 1 || got[0].ID != lots[0].ID || got[0].QuantityOnHand != 15 {
+		t.Errorf("shown branch lots = %+v", got)
+	}
+	if got := purchases.receiptItems.Get(); len(got) != 2 || got[0].ProductName != "Ibuprofeno 400 mg" {
+		t.Errorf("shown receipt items = %+v", got)
+	}
+	if got := purchases.branchLotRows.Get(); len(got) != 1 || got[0].ProductName != "Ibuprofeno 400 mg" {
+		t.Errorf("shown branch lot rows = %+v", got)
+	}
+	movements, err := store.StockMovementsByBranch(branch.ID)
+	if err != nil || len(movements) != 2 {
+		t.Fatalf("StockMovementsByBranch() = %+v, err = %v", movements, err)
+	}
+	for _, movement := range movements {
+		if movement.Kind != farmacia.MovementReceipt || movement.RefType != "purchase_receipt" || movement.LotID != lots[0].ID {
+			t.Errorf("movement = %+v", movement)
+		}
+	}
+	if movements[0].Quantity != 10 || movements[1].Quantity != 5 {
+		t.Errorf("movement quantities = %d, %d", movements[0].Quantity, movements[1].Quantity)
+	}
+	if dataLots := models.products.data.Get().Lots; len(dataLots) != 1 || dataLots[0].QuantityOnHand != 15 {
+		t.Errorf("catalogue lots after receipt = %+v", dataLots)
+	}
+	if receipts := models.products.data.Get().Receipts; len(receipts) != 1 || receipts[0].ID != receipt.ID {
+		t.Errorf("catalogue receipts after receipt = %+v", receipts)
+	}
+	purchases.backToList()
+	if err := purchases.openReceipt(receipt.ID); err != nil {
+		t.Fatalf("openReceipt() error = %v", err)
+	}
+	if purchases.mode.Get() != purchaseDetailPage || purchases.receipt.Get().ID != receipt.ID {
+		t.Errorf("open receipt state = mode %q receipt %+v", purchases.mode.Get(), purchases.receipt.Get())
+	}
+}
+
+func TestSavePurchaseValidationLeavesNoReceipts(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatalf("save branch: %v", err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatalf("save supplier: %v", err)
+	}
+	product, err := store.SaveProduct(farmacia.Product{
+		Code: "FAR-1", Name: "Ibuprofeno", PackSize: 20, DispenseCategory: farmacia.DispenseOTC, IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("save product: %v", err)
+	}
+	models := testAppModels(t, store)
+	purchases := models.purchases
+	header := purchaseHeaderForm{
+		BranchID: strconv.FormatInt(branch.ID, 10), SupplierID: strconv.FormatInt(supplier.ID, 10),
+		Number: "REC-0002", ReceivedOn: "2027-03-15",
+	}
+	purchases.openNewForm()
+	if err := purchases.savePurchase(purchaseHeaderForm{
+		SupplierID: header.SupplierID, Number: header.Number, ReceivedOn: header.ReceivedOn,
+	}); err == nil || err.Error() != "Elegí una sucursal." {
+		t.Fatalf("missing branch error = %v", err)
+	}
+	if err := purchases.savePurchase(purchaseHeaderForm{
+		BranchID: header.BranchID, Number: header.Number, ReceivedOn: header.ReceivedOn,
+	}); err == nil || err.Error() != "Elegí un proveedor." {
+		t.Fatalf("missing supplier error = %v", err)
+	}
+	if err := purchases.savePurchase(purchaseHeaderForm{
+		BranchID: header.BranchID, SupplierID: header.SupplierID, ReceivedOn: header.ReceivedOn,
+	}); err == nil || err.Error() != "El número de comprobante es obligatorio." {
+		t.Fatalf("missing number error = %v", err)
+	}
+	purchases.openNewForm()
+	purchases.lines.Set([]*purchaseLine{})
+	if err := purchases.savePurchase(header); err == nil || err.Error() != "Agregá al menos un ítem." {
+		t.Fatalf("no lines error = %v", err)
+	}
+
+	purchases.openNewForm()
+	purchases.lines.Get()[0].form.Set(purchaseLineForm{
+		ProductID: strconv.FormatInt(product.ID, 10), BatchNumber: "L1",
+		ExpiresOn: "31/02/2028", Quantity: "10", UnitCost: "12,50",
+	})
+	if err := purchases.savePurchase(header); err == nil || err.Error() != "Fecha de vencimiento inválida: usá AAAA-MM-DD o DD/MM/AAAA." {
+		t.Fatalf("bad expiry error = %v", err)
+	}
+
+	purchases.lines.Get()[0].form.Set(purchaseLineForm{
+		ProductID: strconv.FormatInt(product.ID, 10), BatchNumber: "",
+		ExpiresOn: "2028-01-31", Quantity: "10", UnitCost: "12,50",
+	})
+	if err := purchases.savePurchase(header); err == nil || err.Error() != "El número de lote es obligatorio." {
+		t.Fatalf("missing batch error = %v", err)
+	}
+	receipts, err := store.PurchaseReceipts()
+	if err != nil || len(receipts) != 0 {
+		t.Fatalf("receipts after invalid saves = %+v, err = %v", receipts, err)
+	}
+	if lots, err := store.Lots(); err != nil || len(lots) != 0 {
+		t.Fatalf("lots after invalid saves = %+v, err = %v", lots, err)
 	}
 }

@@ -27,7 +27,7 @@ func main() {
 		store.Close()
 		log.Fatal(err)
 	}
-	model := newProductsModel(store, data)
+	model := newAppModels(store, data)
 	shell := newAppShell()
 
 	app := application.New(application.Options{

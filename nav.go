@@ -17,6 +17,8 @@ const (
 	sidebarFoot    = "sidebar-footer"
 
 	navProductsID  = "nav-products"
+	navBranchesID  = "nav-branches"
+	navSuppliersID = "nav-suppliers"
 	navSalesID     = "nav-sales"
 	navPurchasesID = "nav-purchase"
 
@@ -90,9 +92,18 @@ func (s *appShell) bind(view *fluidui.UI) error {
 
 // sidebar builds the navigation column with the brand block, the destinations
 // and the counter's footer.
-func sidebar(shell *appShell, model *productsModel) fluidui.Element {
-	count := fluidui.Computed(model.data, func(data catalogData) string {
+func sidebar(shell *appShell, models *appModels) fluidui.Element {
+	productCount := fluidui.Computed(models.products.data, func(data catalogData) string {
 		return strconv.Itoa(len(data.Products))
+	})
+	branchCount := fluidui.Computed(models.branches.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.Branches))
+	})
+	supplierCount := fluidui.Computed(models.suppliers.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.Suppliers))
+	})
+	purchaseCount := fluidui.Computed(models.purchases.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.Receipts))
 	})
 	notCollapsed := fluidui.Computed(shell.collapsed, func(collapsed bool) bool { return !collapsed })
 
@@ -119,25 +130,46 @@ func sidebar(shell *appShell, model *productsModel) fluidui.Element {
 	products := fluidui.NewButton("Productos", fluidui.ButtonProps{
 		Variant: fluidui.Ghost,
 		OnClick: func() {
-			shell.nav.Set("products")
-			model.backToList()
+			shell.nav.Set(pageProducts)
+			models.products.backToList()
 		},
 	}).ID(navProductsID).Height(fluidui.Px(36)).Fluid().NoShrink()
-	products.Widget.PaintControl = paintNavItem(shell, lucide.Package, true, false, count)
+	products.Widget.PaintControl = paintNavItem(shell, pageProducts, lucide.Package, false, productCount)
+
+	branches := fluidui.NewButton("Sucursales", fluidui.ButtonProps{
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pageBranches)
+			models.branches.backToList()
+		},
+	}).ID(navBranchesID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	branches.Widget.PaintControl = paintNavItem(shell, pageBranches, lucide.Building, false, branchCount)
+
+	suppliers := fluidui.NewButton("Proveedores", fluidui.ButtonProps{
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pageSuppliers)
+			models.suppliers.backToList()
+		},
+	}).ID(navSuppliersID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	suppliers.Widget.PaintControl = paintNavItem(shell, pageSuppliers, lucide.Truck, false, supplierCount)
 
 	sales := fluidui.NewButton("Ventas", fluidui.ButtonProps{
 		Variant:  fluidui.Ghost,
 		Disabled: true,
 	}).ID(navSalesID).Height(fluidui.Px(36)).Fluid().NoShrink().WithTooltip("Ventas (pronto)")
-	sales.Widget.PaintControl = paintNavItem(shell, lucide.ShoppingCart, false, true, nil)
+	sales.Widget.PaintControl = paintNavItem(shell, pageSales, lucide.ShoppingCart, true, nil)
 
 	purchases := fluidui.NewButton("Compras", fluidui.ButtonProps{
-		Variant:  fluidui.Ghost,
-		Disabled: true,
-	}).ID(navPurchasesID).Height(fluidui.Px(36)).Fluid().NoShrink().WithTooltip("Compras (pronto)")
-	purchases.Widget.PaintControl = paintNavItem(shell, lucide.Truck, false, true, nil)
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pagePurchases)
+			models.purchases.backToList()
+		},
+	}).ID(navPurchasesID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	purchases.Widget.PaintControl = paintNavItem(shell, pagePurchases, lucide.ReceiptText, false, purchaseCount)
 
-	navList := fluidui.FlexColumn(products, sales, purchases).
+	navList := fluidui.FlexColumn(products, branches, suppliers, sales, purchases).
 		ID(sidebarNav).Gap(2).Fluid().NoShrink()
 
 	footerTitle := sidebarText("", "Mostrador 1", 12, 600, func(t fluidui.Theme) color.NRGBA {
@@ -211,10 +243,11 @@ func paintSidebarToggle(shell *appShell) func(*fluidui.Renderer, *fluidui.Widget
 	}
 }
 
-func paintNavItem(shell *appShell, icon lucide.Icon, active, planned bool, count fluidui.Ref[string]) func(*fluidui.Renderer, *fluidui.Widget, fluidui.ControlState) bool {
+func paintNavItem(shell *appShell, page string, icon lucide.Icon, planned bool, count fluidui.Ref[string]) func(*fluidui.Renderer, *fluidui.Widget, fluidui.ControlState) bool {
 	return func(r *fluidui.Renderer, w *fluidui.Widget, s fluidui.ControlState) bool {
 		t := r.Theme
 		b := w.Bounds
+		active := !planned && shell.nav.Get() == page
 		bg := color.NRGBA{}
 		fg := t.SidebarForeground
 		weight := 500
