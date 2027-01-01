@@ -111,6 +111,68 @@ func TestSaveProductAndList(t *testing.T) {
 	}
 }
 
+func TestDeleteProduct(t *testing.T) {
+	s := openTest(t)
+	mustSaveProduct(t, s, "A", "Aspirin")
+	mustSaveProduct(t, s, "B", "Ibuprofen")
+
+	if err := s.DeleteProduct("A"); err != nil {
+		t.Fatalf("DeleteProduct(%q) error = %v", "A", err)
+	}
+
+	got, err := s.Products()
+	if err != nil {
+		t.Fatalf("Products() error = %v", err)
+	}
+	if len(got) != 1 || got[0].Code != "B" {
+		t.Fatalf("Products() = %+v, want only B", got)
+	}
+
+	if err := s.DeleteProduct("A"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second DeleteProduct(%q) error = %v, want ErrNotFound", "A", err)
+	}
+}
+
+func TestDeleteProductInUseFails(t *testing.T) {
+	s := openTest(t)
+	mustSaveProduct(t, s, "A", "Aspirin")
+
+	p := farmacia.Purchase{
+		Supplier: "ACME",
+		Date:     time.Date(2026, 3, 15, 10, 30, 0, 0, time.UTC),
+		Lines: []farmacia.PurchaseLine{
+			{ProductCode: "A", Batch: "L-1", Expires: testDate(2027, 1, 31), Quantity: 10, PurchaseCents: 90},
+		},
+	}
+	if _, err := s.ReceivePurchase(p); err != nil {
+		t.Fatalf("ReceivePurchase() error = %v", err)
+	}
+
+	err := s.DeleteProduct("A")
+	if err == nil {
+		t.Fatal("DeleteProduct() error = nil, want an error for a product in use")
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteProduct() error = %v, want a reference error, not ErrNotFound", err)
+	}
+
+	products, err := s.Products()
+	if err != nil {
+		t.Fatalf("Products() error = %v", err)
+	}
+	if len(products) != 1 || products[0].Code != "A" {
+		t.Errorf("Products() = %+v, want A still present", products)
+	}
+
+	lots, err := s.Lots()
+	if err != nil {
+		t.Fatalf("Lots() error = %v", err)
+	}
+	if len(lots) != 1 || lots[0].Quantity != 10 {
+		t.Errorf("Lots() = %+v, want one lot of 10 units", lots)
+	}
+}
+
 func TestReceivePurchaseStoresLinesAndLots(t *testing.T) {
 	s := openTest(t)
 	mustSaveProduct(t, s, "A", "Aspirin")

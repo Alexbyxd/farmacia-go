@@ -2,6 +2,7 @@
 package storage
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,6 +15,9 @@ import (
 )
 
 const dayLayout = "2006-01-02"
+
+// ErrNotFound is returned when a record the caller named does not exist.
+var ErrNotFound = errors.New("not found")
 
 // Store is a SQLite-backed repository for products, stock and sales.
 type Store struct {
@@ -69,6 +73,19 @@ func (s *Store) SaveProduct(p farmacia.Product) error {
 		Columns:   []clause.Column{{Name: "code"}},
 		DoUpdates: clause.AssignmentColumns([]string{"name", "price_cents", "pack_size"}),
 	}).Create(&m).Error
+}
+
+// DeleteProduct removes the product with the given code. It fails when the
+// product is still referenced by lots, purchase lines or sale lines.
+func (s *Store) DeleteProduct(code string) error {
+	res := s.db.Delete(&productModel{}, "code = ?", code)
+	if res.Error != nil {
+		return fmt.Errorf("delete product %q: %w", code, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("delete product %q: %w", code, ErrNotFound)
+	}
+	return nil
 }
 
 // Products returns every product, ordered by name and then code.
