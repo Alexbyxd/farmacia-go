@@ -1,7 +1,7 @@
 # farmacia-go
 
-A native Wails application, written by hand in Go. The whole interface is `main.go`, and
-Wails draws it with the GPU, with no web frontend.
+A native Wails application, written by hand in Go. The interface is built in the root Go
+package, and Wails draws it with the GPU, with no web frontend.
 
 ## Run
 
@@ -10,6 +10,20 @@ wails3 dev
 ```
 
 Save a `.go` file and the application rebuilds and restarts.
+
+## Data
+
+The application stores its data in SQLite at `<user config dir>/farmacia-go/farmacia.db`.
+Set `FARMACIA_DB` to use another file:
+
+```sh
+FARMACIA_DB=/tmp/farmacia-dev.db wails3 dev
+```
+
+`docs/schema.md` documents the tables, migrations and invariants. The embedded migrations
+build the current schema from an empty database; the old pre-redesign database is not
+migrated or read. To reset a development database, delete its SQLite file or point
+`FARMACIA_DB` at a fresh path.
 
 ## See it without a window
 
