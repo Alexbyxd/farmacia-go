@@ -4,7 +4,9 @@ import (
 	"errors"
 	"image/color"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -879,5 +881,495 @@ func TestSavePurchaseValidationLeavesNoReceipts(t *testing.T) {
 	}
 	if lots, err := store.Lots(); err != nil || len(lots) != 0 {
 		t.Fatalf("lots after invalid saves = %+v, err = %v", lots, err)
+	}
+}
+
+func appendFixtureProduct(t *testing.T, store *storage.Store, branchID, supplierID int64, code, name string, category farmacia.DispenseCategory, priceCents int64, batches map[string]int) farmacia.Product {
+	t.Helper()
+	product, err := store.SaveProduct(farmacia.Product{
+		Code: code, Name: name, GenericName: name, PackSize: 10,
+		DispenseCategory: category, IsActive: true,
+	})
+	if err != nil {
+		t.Fatalf("save product %s: %v", code, err)
+	}
+	if _, err := store.AddPrice(farmacia.Price{
+		ProductID: product.ID, PriceCents: priceCents,
+		ValidFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatalf("add price %s: %v", code, err)
+	}
+	if len(batches) == 0 {
+		return product
+	}
+	names := make([]string, 0, len(batches))
+	for batch := range batches {
+		names = append(names, batch)
+	}
+	sort.Strings(names)
+	items := make([]farmacia.PurchaseReceiptItem, 0, len(batches))
+	for index, batch := range names {
+		expires := time.Date(2027, time.Month(index+1), 15, 0, 0, 0, 0, time.UTC)
+		items = append(items, farmacia.PurchaseReceiptItem{
+			ProductID: product.ID, BatchNumber: batch, ExpiresOn: expires,
+			Quantity: batches[batch], UnitCostCents: 100,
+		})
+	}
+	if _, err := store.ReceivePurchase(farmacia.PurchaseReceipt{
+		SupplierID: supplierID, BranchID: branchID, Number: "REC-" + code,
+		ReceivedAt: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), Items: items,
+	}); err != nil {
+		t.Fatalf("receive purchase %s: %v", code, err)
+	}
+	return product
+}
+
+func TestDispenseSaleWarningCoversBlockedCategories(t *testing.T) {
+	if got := dispenseSaleWarning(farmacia.DispenseOTC); got != "" {
+		t.Errorf("otc warning = %q, want empty", got)
+	}
+	wants := map[farmacia.DispenseCategory]string{
+		farmacia.DispenseReceta:      "Requiere receta médica (venta permitida; control en etapa 3)",
+		farmacia.DispenseArchivada:   "Requiere receta archivada (venta permitida; control en etapa 3)",
+		farmacia.DispenseValorada:    "Requiere receta valorada (venta permitida; control en etapa 3)",
+		farmacia.DispenseRestringido: "Expendio restringido (venta permitida; control en etapa 3)",
+	}
+	for category, want := range wants {
+		if got := dispenseSaleWarning(category); got != want {
+			t.Errorf("dispenseSaleWarning(%q) = %q, want %q", category, got, want)
+		}
+	}
+}
+
+func TestSaleModelPickerShowsCategoryStockAndWarnsBlockedLine(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.OpenCashSession(farmacia.CashSession{
+		PointOfSaleID: pos.ID, OpenedAt: time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC), OpeningCents: 10000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otc := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-1", "Ibuprofeno 400 mg",
+		farmacia.DispenseOTC, 1500, map[string]int{"L-OTC": 5})
+	blocked := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-2", "Diazepam 5 mg",
+		farmacia.DispenseReceta, 2200, map[string]int{"L-REC": 4})
+
+	models := testAppModels(t, store)
+	sales := models.ventas.sale
+	picker := sales.pickerRows.Get()
+	if len(picker) != 2 {
+		t.Fatalf("picker rows = %d, want 2", len(picker))
+	}
+	byCode := map[string]saleProductRow{}
+	for _, row := range picker {
+		byCode[row.Product.Code] = row
+	}
+	if byCode["FAR-1"].Stock != 5 || byCode["FAR-1"].CategoryLabel != "venta libre" || byCode["FAR-1"].PriceCents != 1500 {
+		t.Errorf("otc picker row = %+v", byCode["FAR-1"])
+	}
+	if byCode["FAR-2"].Stock != 4 || byCode["FAR-2"].Warning != dispenseSaleWarning(farmacia.DispenseReceta) {
+		t.Errorf("blocked picker row = %+v", byCode["FAR-2"])
+	}
+
+	sales.search.Set("diazepam")
+	if got := sales.pickerRows.Get(); len(got) != 1 || got[0].Product.ID != blocked.ID {
+		t.Fatalf("search picker = %+v", got)
+	}
+	sales.search.Set("")
+
+	sales.addProduct(otc)
+	sales.addProduct(blocked)
+	if len(sales.lines.Get()) != 2 {
+		t.Fatalf("lines = %d, want 2", len(sales.lines.Get()))
+	}
+	sales.lines.Get()[0].form.Update(func(f saleLineForm) saleLineForm {
+		f.Quantity = "2"
+		return f
+	})
+	rows := sales.cartRows.Get()
+	if len(rows) != 2 {
+		t.Fatalf("cart rows = %+v", rows)
+	}
+	if rows[0].SubtotalCents != 3000 || rows[0].Quantity != 2 || rows[0].Warning != "" ||
+		!strings.Contains(rows[0].LotsLabel, "L-OTC") {
+		t.Errorf("otc cart row = %+v", rows[0])
+	}
+	if rows[1].Warning != dispenseSaleWarning(farmacia.DispenseReceta) || rows[1].SubtotalCents != 2200 {
+		t.Errorf("blocked cart row = %+v", rows[1])
+	}
+	if got, want := sales.totalText.Get(), formatPesos(5200); got != want {
+		t.Errorf("total text = %q, want %q", got, want)
+	}
+	if sales.totalCents.Get() != 5200 {
+		t.Errorf("total cents = %d, want 5200", sales.totalCents.Get())
+	}
+}
+
+func TestSaleModelSavesWithPaymentsShowsReceiptAndUpdatesStock(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.OpenCashSession(farmacia.CashSession{
+		PointOfSaleID: pos.ID, OpenedAt: time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC), OpeningCents: 5000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-1", "Ibuprofeno 400 mg",
+		farmacia.DispenseOTC, 1500, map[string]int{"L-1": 2, "L-2": 5})
+	customer, err := store.SaveCustomer(farmacia.Customer{
+		Name: "Ana Pérez", DocType: farmacia.CustomerCI, DocNumber: "1234567",
+		Phone: "77712345", Address: "Calle 1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	models := testAppModels(t, store)
+	sales := models.ventas.sale
+	sales.addProduct(product)
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(product.ID, 10), Quantity: "3"})
+	sales.header.Set(saleHeaderForm{DocType: string(farmacia.DocRecibo), CustomerID: strconv.FormatInt(customer.ID, 10)})
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: "20,00"})
+	sales.addPayment()
+	sales.payments.Get()[1].form.Set(salePaymentForm{
+		Method: string(farmacia.PaymentCard), Amount: "25,00", Reference: "POS-99",
+	})
+	if got, want := sales.remainingText.Get(), "Pago completo"; got != want {
+		t.Errorf("remaining text = %q, want %q", got, want)
+	}
+	if err := sales.saveSale(sales.header.Get()); err != nil {
+		t.Fatalf("saveSale() error = %v", err)
+	}
+	if sales.mode.Get() != saleReceiptPage {
+		t.Errorf("mode = %q, want %q", sales.mode.Get(), saleReceiptPage)
+	}
+	receipt := sales.receipt.Get()
+	if receipt.ID == 0 || receipt.DocNumber != "R-000001" || receipt.TotalCents != 4500 ||
+		receipt.CashSessionID != session.ID || receipt.CustomerName != "Ana Pérez" ||
+		len(receipt.Lines) != 2 || len(receipt.Payments) != 2 {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+	receiptRows := sales.receiptRows.Get()
+	if len(receiptRows) != 2 || receiptRows[0].ProductName != "Ibuprofeno 400 mg" ||
+		!strings.Contains(receiptRows[0].LotLabel, "L-1") || receiptRows[1].Line.Quantity != 1 {
+		t.Errorf("receipt rows = %+v", receiptRows)
+	}
+	if len(sales.lines.Get()) != 0 {
+		t.Errorf("cart not cleared after sale: %d lines", len(sales.lines.Get()))
+	}
+	lots, err := store.LotsByBranch(branch.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	totalQty := 0
+	for _, lot := range lots {
+		totalQty += lot.QuantityOnHand
+	}
+	if totalQty != 4 {
+		t.Errorf("stock after sale = %d, want 4", totalQty)
+	}
+	if len(sales.data.Get().Sales) != 1 || sales.data.Get().Sales[0].ID != receipt.ID {
+		t.Errorf("shared catalogue sales = %+v", sales.data.Get().Sales)
+	}
+}
+
+func TestSaleModelValidatesAndOpensCashSession(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos1, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos2, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C2", Name: "Caja 2", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.OpenCashSession(farmacia.CashSession{
+		PointOfSaleID: pos1.ID, OpenedAt: time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC), OpeningCents: 0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-1", "Ibuprofeno",
+		farmacia.DispenseOTC, 1000, map[string]int{"L-1": 10})
+
+	models := testAppModels(t, store)
+	sales := models.ventas.sale
+	if !sales.hasOpenSession.Get() {
+		t.Fatal("expected open session on the first point of sale")
+	}
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "Agregá al menos un ítem." {
+		t.Fatalf("empty cart error = %v", err)
+	}
+	sales.addProduct(product)
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(product.ID, 10), Quantity: "0"})
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "La cantidad debe ser mayor a cero." {
+		t.Fatalf("zero quantity error = %v", err)
+	}
+	sales.lines.Get()[0].form.Set(saleLineForm{ProductID: strconv.FormatInt(product.ID, 10), Quantity: "1"})
+	sales.payments.Set([]*salePaymentDraft{})
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "Agregá al menos un pago." {
+		t.Fatalf("missing payment error = %v", err)
+	}
+	sales.addPayment()
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: "9,00"})
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "Los pagos no coinciden con el total de la venta." {
+		t.Fatalf("mismatch error = %v", err)
+	}
+	sales.payments.Get()[0].form.Set(salePaymentForm{Method: string(farmacia.PaymentCash), Amount: ""})
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "Ingresá el importe del pago 1." {
+		t.Fatalf("blank payment error = %v", err)
+	}
+	if sales, err := store.Sales(); err != nil || len(sales) != 0 {
+		t.Fatalf("invalid saves created sales: %+v, err = %v", sales, err)
+	}
+
+	sales.pos.Set(strconv.FormatInt(pos2.ID, 10))
+	if sales.hasOpenSession.Get() {
+		t.Fatal("second point of sale should have no open session")
+	}
+	if err := sales.saveSale(saleHeaderForm{DocType: string(farmacia.DocRecibo)}); err == nil || err.Error() != "Abrí un turno de caja antes de vender." {
+		t.Fatalf("no session error = %v", err)
+	}
+	sales.openAmount.Set("abc")
+	if err := sales.openSaleSession(); err == nil || err.Error() != "Monto de apertura inválido." {
+		t.Fatalf("bad opening amount error = %v", err)
+	}
+	sales.openAmount.Set("150,00")
+	if err := sales.openSaleSession(); err != nil {
+		t.Fatalf("openSaleSession() error = %v", err)
+	}
+	if !sales.hasOpenSession.Get() || sales.openSession.Get().OpeningCents != 15000 ||
+		sales.openSession.Get().PointOfSaleID != pos2.ID {
+		t.Errorf("opened session = %+v", sales.openSession.Get())
+	}
+}
+
+func TestCashModelOpensRegistersMovesAndClosesWithCountedAmount(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := store.SavePointOfSale(farmacia.PointOfSale{BranchID: branch.ID, Code: "C1", Name: "Caja 1", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	supplier, err := store.SaveSupplier(farmacia.Supplier{Name: "Droguería Andina", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := appendFixtureProduct(t, store, branch.ID, supplier.ID, "FAR-1", "Ibuprofeno",
+		farmacia.DispenseOTC, 3000, map[string]int{"L-1": 5})
+
+	models := testAppModels(t, store)
+	cash := models.ventas.cash
+	if !cash.hasPOS.Get() || cash.hasSession.Get() {
+		t.Fatalf("initial cash state hasPOS=%v hasSession=%v", cash.hasPOS.Get(), cash.hasSession.Get())
+	}
+	cash.openAmount.Set("100,00")
+	if err := cash.openCashSession(); err != nil {
+		t.Fatalf("openCashSession() error = %v", err)
+	}
+	if !cash.hasSession.Get() || cash.expectedText.Get() != formatPesos(10000) {
+		t.Fatalf("opened cash state = session %+v expected %q", cash.session.Get(), cash.expectedText.Get())
+	}
+	cash.movKind.Set(string(farmacia.CashIn))
+	cash.movAmount.Set("20,00")
+	cash.movReason.Set("aporte")
+	if err := cash.addCashMovement(); err != nil {
+		t.Fatalf("addCashMovement() error = %v", err)
+	}
+	if movements := cash.movements.Get(); len(movements) != 1 || movements[0].AmountCents != 2000 || movements[0].Reason != "aporte" {
+		t.Fatalf("movements = %+v", movements)
+	}
+	if cash.expectedText.Get() != formatPesos(12000) {
+		t.Errorf("expected after movement = %q, want %q", cash.expectedText.Get(), formatPesos(12000))
+	}
+	session := cash.session.Get()
+	if _, err := store.Sell(farmacia.Sale{
+		BranchID: branch.ID, PointOfSaleID: pos.ID, CashSessionID: session.ID,
+		SoldAt: time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC), DocType: farmacia.DocRecibo,
+		Lines:    []farmacia.SaleLine{{ProductID: product.ID, Quantity: 1, UnitPriceCents: 3000}},
+		Payments: []farmacia.Payment{{Method: farmacia.PaymentCash, AmountCents: 3000}},
+	}); err != nil {
+		t.Fatalf("seed sale: %v", err)
+	}
+	if err := reloadCatalog(store, models.products); err != nil {
+		t.Fatal(err)
+	}
+	if cash.expectedText.Get() != formatPesos(15000) {
+		t.Errorf("expected with cash sale = %q, want %q", cash.expectedText.Get(), formatPesos(15000))
+	}
+	cash.closeCounted.Set("")
+	if err := cash.closeCashSession(); err == nil || err.Error() != "Ingresá el monto contado al cierre." {
+		t.Fatalf("blank counted error = %v", err)
+	}
+	if !cash.hasSession.Get() {
+		t.Fatal("session closed despite validation error")
+	}
+	cash.closeCounted.Set("145,00")
+	if err := cash.closeCashSession(); err != nil {
+		t.Fatalf("closeCashSession() error = %v", err)
+	}
+	if cash.hasSession.Get() {
+		t.Error("hasSession still true after close")
+	}
+	if !strings.Contains(cash.closeMessage.Get(), "Contado $ 145,00") ||
+		!strings.Contains(cash.closeMessage.Get(), "Faltante $ 5,00") {
+		t.Errorf("close message = %q", cash.closeMessage.Get())
+	}
+	stored, err := store.CashSession(session.ID)
+	if err != nil || stored.Status != farmacia.CashClosed || stored.ClosingCents != 14500 {
+		t.Fatalf("stored closed session = %+v, err = %v", stored, err)
+	}
+	movements, err := store.CashMovementsBySession(session.ID)
+	if err != nil || len(movements) != 2 || movements[1].Kind != farmacia.CashOut ||
+		movements[1].AmountCents != 500 || movements[1].Reason != "Ajuste de cierre (faltante)" {
+		t.Fatalf("movements after close = %+v, err = %v", movements, err)
+	}
+}
+
+func TestCashModelCreatesPointOfSaleAndValidates(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	branch, err := store.SaveBranch(farmacia.Branch{Code: "B1", Name: "Casa central", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := testAppModels(t, store)
+	cash := models.ventas.cash
+	if cash.hasPOS.Get() {
+		t.Fatal("new branch should have no points of sale")
+	}
+	cash.posForm.Set(posForm{Code: "", Name: "Caja 1"})
+	if err := cash.savePointOfSale(cash.posForm.Get()); err == nil || err.Error() != "El código es obligatorio." {
+		t.Fatalf("blank code error = %v", err)
+	}
+	cash.posForm.Set(posForm{Code: "C1", Name: ""})
+	if err := cash.savePointOfSale(cash.posForm.Get()); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank name error = %v", err)
+	}
+	if pos, err := store.PointsOfSale(); err != nil || len(pos) != 0 {
+		t.Fatalf("invalid point of sale saved: %+v, err = %v", pos, err)
+	}
+	cash.posForm.Set(posForm{Code: "C1", Name: "Caja 1"})
+	if err := cash.savePointOfSale(cash.posForm.Get()); err != nil {
+		t.Fatalf("savePointOfSale() error = %v", err)
+	}
+	pos, err := store.PointsOfSale()
+	if err != nil || len(pos) != 1 || pos[0].BranchID != branch.ID || pos[0].Code != "C1" || pos[0].Name != "Caja 1" {
+		t.Fatalf("points of sale = %+v, err = %v", pos, err)
+	}
+	if !cash.hasPOS.Get() || cash.pos.Get() != strconv.FormatInt(pos[0].ID, 10) {
+		t.Errorf("cash selected pos = %q hasPOS=%v, want %d", cash.pos.Get(), cash.hasPOS.Get(), pos[0].ID)
+	}
+}
+
+func TestCustomersModelSavesEditsAndValidates(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "farmacia.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	models := testAppModels(t, store)
+	customers := models.ventas.customers
+
+	if err := customers.saveCustomer(customerForm{Name: "", DocType: "ci", DocNumber: "123"}); err == nil || err.Error() != "El nombre es obligatorio." {
+		t.Fatalf("blank name error = %v", err)
+	}
+	if err := customers.saveCustomer(customerForm{Name: "Ana", DocType: "dni", DocNumber: "123"}); err == nil || err.Error() != "El tipo de documento no es válido." {
+		t.Fatalf("bad doc type error = %v", err)
+	}
+	if err := customers.saveCustomer(customerForm{Name: "Ana", DocType: "ci", DocNumber: " "}); err == nil || err.Error() != "El número de documento es obligatorio." {
+		t.Fatalf("blank doc number error = %v", err)
+	}
+	if got, err := store.Customers(); err != nil || len(got) != 0 {
+		t.Fatalf("invalid customers saved: %+v, err = %v", got, err)
+	}
+	if err := customers.saveCustomer(customerForm{
+		Name: "Ana Pérez", DocType: "ci", DocNumber: "1234567",
+		Phone: "77712345", Address: "Calle 1",
+	}); err != nil {
+		t.Fatalf("save new customer: %v", err)
+	}
+	stored, err := store.Customers()
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("Customers() = %+v, err = %v", stored, err)
+	}
+	ana := stored[0]
+	if ana.Name != "Ana Pérez" || ana.DocType != farmacia.CustomerCI || ana.DocNumber != "1234567" ||
+		ana.Phone != "77712345" || ana.Address != "Calle 1" {
+		t.Fatalf("stored customer = %+v", ana)
+	}
+	if customers.mode.Get() != customerListPage || customers.editing.Get() {
+		t.Errorf("customer state after save = mode %q editing %v", customers.mode.Get(), customers.editing.Get())
+	}
+	if err := customers.saveCustomer(customerForm{Name: "Otra", DocType: "ci", DocNumber: "1234567"}); err == nil || err.Error() != "Ya existe un cliente con ese documento." {
+		t.Fatalf("duplicate doc error = %v", err)
+	}
+	customers.startEdit(ana)
+	customers.form.Update(func(f customerForm) customerForm {
+		f.Phone = "70000000"
+		f.Address = "Av. 16 de Julio 10"
+		return f
+	})
+	if err := customers.saveCustomer(customers.form.Get()); err != nil {
+		t.Fatalf("save edited customer: %v", err)
+	}
+	stored, err = store.Customers()
+	if err != nil || len(stored) != 1 || stored[0].ID != ana.ID ||
+		stored[0].Phone != "70000000" || stored[0].Address != "Av. 16 de Julio 10" {
+		t.Fatalf("edited customer = %+v, err = %v", stored, err)
+	}
+	if len(customers.data.Get().Customers) != 1 {
+		t.Errorf("shared catalogue customers = %d, want 1", len(customers.data.Get().Customers))
 	}
 }

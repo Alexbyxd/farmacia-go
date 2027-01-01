@@ -222,14 +222,43 @@ func loadCatalog(store *storage.Store) (catalogData, error) {
 	if err != nil {
 		return catalogData{}, err
 	}
+	customers, err := store.Customers()
+	if err != nil {
+		return catalogData{}, err
+	}
+	pointsOfSale, err := store.PointsOfSale()
+	if err != nil {
+		return catalogData{}, err
+	}
+	sessions, err := store.CashSessions()
+	if err != nil {
+		return catalogData{}, err
+	}
+	var cashMovements []farmacia.CashMovement
+	for _, session := range sessions {
+		movements, err := store.CashMovementsBySession(session.ID)
+		if err != nil {
+			return catalogData{}, err
+		}
+		cashMovements = append(cashMovements, movements...)
+	}
+	sales, err := store.Sales()
+	if err != nil {
+		return catalogData{}, err
+	}
 	return catalogData{
-		Products:     products,
-		Lots:         lots,
-		Prices:       prices,
-		Branches:     branches,
-		Laboratories: laboratories,
-		Suppliers:    suppliers,
-		Receipts:     receipts,
+		Products:      products,
+		Lots:          lots,
+		Prices:        prices,
+		Branches:      branches,
+		Laboratories:  laboratories,
+		Suppliers:     suppliers,
+		Receipts:      receipts,
+		Customers:     customers,
+		PointsOfSale:  pointsOfSale,
+		CashSessions:  sessions,
+		CashMovements: cashMovements,
+		Sales:         sales,
 	}, nil
 }
 

@@ -20,6 +20,7 @@ type appModels struct {
 	branches  *branchesModel
 	suppliers *suppliersModel
 	purchases *purchasesModel
+	ventas    *ventasModel
 }
 
 // newAppModels builds every screen model over the same shared catalogue.
@@ -30,6 +31,7 @@ func newAppModels(store *storage.Store, data catalogData) *appModels {
 		branches:  newBranchesModel(store, products),
 		suppliers: newSuppliersModel(store, products),
 		purchases: newPurchasesModel(store, products),
+		ventas:    newVentasModel(store, products),
 	}
 }
 
@@ -39,28 +41,35 @@ func appContent(models *appModels, shell *appShell) fluidui.Element {
 		Page(pageProducts, productsPage(models.products)).
 		Page(pageBranches, branchesPage(models.branches)).
 		Page(pageSuppliers, suppliersPage(models.suppliers)).
-		Page(pageSales, comingSoon("Ventas")).
+		Page(pageSales, ventasPage(models.ventas)).
 		Page(pagePurchases, purchasesPage(models.purchases)).
 		Grow(1)
 
 	return fluidui.FlexRow(
 		sidebar(shell, models),
 		fluidui.FlexColumn(
-			topBar(shell),
+			topBar(shell, models),
 			pages,
 		).Grow(1).Background(fluidui.Solid(fluidui.ColorCard)).MinHeight(fluidui.Px(0)),
 	).Fill()
 }
 
-func topBar(shell *appShell) fluidui.Element {
-	title := fluidui.Computed(shell.nav, func(page string) string {
+func topBar(shell *appShell, models *appModels) fluidui.Element {
+	title := fluidui.Computed2(shell.nav, models.ventas.tab, func(page, tab string) string {
 		switch page {
 		case pageBranches:
 			return "Organización · Sucursales"
 		case pageSuppliers:
 			return "Organización · Proveedores"
 		case pageSales:
-			return "Ventas"
+			switch tab {
+			case ventasTabCash:
+				return "Ventas · Caja"
+			case ventasTabCustomers:
+				return "Ventas · Clientes"
+			default:
+				return "Ventas · Nueva venta"
+			}
 		case pagePurchases:
 			return "Compras · Recepción de compra"
 		default:

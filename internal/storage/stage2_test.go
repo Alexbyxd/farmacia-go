@@ -768,3 +768,94 @@ func TestCashSessionMovementsAndCloseTotals(t *testing.T) {
 		t.Fatalf("CashSessionsByPointOfSale() = %+v, %v", sessions, err)
 	}
 }
+
+func TestCloseCashSessionCountedRecordsCountAndDifference(t *testing.T) {
+	s := openTestStore(t)
+	branch := mustBranch(t, s, "B1", "Centro")
+	user := mustUser(t, s, "Cajera", farmacia.RoleCashier)
+	supplier := mustSupplier(t, s, "Drogueria")
+	product := mustProduct(t, s, "P1", "Ibuprofeno")
+	pos := mustPointOfSale(t, s, branch.ID, "C1", "Caja 1")
+
+	session := mustOpenSession(t, s, pos.ID, user.ID, 10000, testTime(2026, 6, 1, 8, 0))
+	if _, err := s.CashMovement(farmacia.CashMovement{
+		SessionID: session.ID, Kind: farmacia.CashIn, AmountCents: 2000,
+		Reason: "aporte", UserID: user.ID, At: testTime(2026, 6, 1, 8, 30),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	receiveLots(t, s, branch.ID, supplier.ID, product.ID, "R-1", testTime(2026, 6, 1, 9, 0),
+		struct {
+			batch    string
+			expires  time.Time
+			quantity int
+		}{"L1", testDate(2027, 1, 31), 5},
+	)
+	if _, err := s.Sell(farmacia.Sale{
+		BranchID: branch.ID, PointOfSaleID: pos.ID, CashSessionID: session.ID,
+		UserID: user.ID, SoldAt: testTime(2026, 6, 1, 10, 0), DocType: farmacia.DocRecibo,
+		Lines:    []farmacia.SaleLine{{ProductID: product.ID, Quantity: 1, UnitPriceCents: 2000}},
+		Payments: []farmacia.Payment{{Method: farmacia.PaymentCash, AmountCents: 2000}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	closedAt := testTime(2026, 6, 1, 20, 0)
+	closed, err := s.CloseCashSessionCounted(session.ID, user.ID, closedAt, 13500)
+	if err != nil {
+		t.Fatalf("CloseCashSessionCounted() error = %v", err)
+	}
+	// Expected 10000 + 2000 + 2000 = 14000; counted 13500 records a 500 shortage.
+	if closed.Status != farmacia.CashClosed || closed.ClosingCents != 13500 ||
+		closed.ClosedBy != user.ID || !closed.ClosedAt.Equal(closedAt) {
+		t.Fatalf("CloseCashSessionCounted() = %+v, want closing 13500", closed)
+	}
+	loaded, err := s.CashSession(session.ID)
+	if err != nil || loaded.ClosingCents != 13500 || loaded.Status != farmacia.CashClosed {
+		t.Fatalf("CashSession() = %+v, %v", loaded, err)
+	}
+	movements, err := s.CashMovementsBySession(session.ID)
+	if err != nil || len(movements) != 2 {
+		t.Fatalf("CashMovementsBySession() = %+v, err = %v", movements, err)
+	}
+	adjustment := movements[1]
+	if adjustment.Kind != farmacia.CashOut || adjustment.AmountCents != 500 ||
+		adjustment.Reason != "Ajuste de cierre (faltante)" || adjustment.UserID != user.ID ||
+		!adjustment.At.Equal(closedAt) {
+		t.Errorf("shortage adjustment = %+v", adjustment)
+	}
+	if _, err := s.CloseCashSessionCounted(session.ID, user.ID, closedAt.Add(time.Hour), 13500); !errors.Is(err, farmacia.ErrCashSessionClosed) {
+		t.Errorf("second CloseCashSessionCounted() error = %v, want ErrCashSessionClosed", err)
+	}
+
+	// A surplus adds a cash-in adjustment and stores the counted total.
+	surplus := mustOpenSession(t, s, pos.ID, user.ID, 1000, testTime(2026, 6, 2, 8, 0))
+	closedSurplus, err := s.CloseCashSessionCounted(surplus.ID, user.ID, testTime(2026, 6, 2, 20, 0), 1500)
+	if err != nil || closedSurplus.ClosingCents != 1500 {
+		t.Fatalf("surplus close = %+v, err = %v", closedSurplus, err)
+	}
+	surplusMovements, err := s.CashMovementsBySession(surplus.ID)
+	if err != nil || len(surplusMovements) != 1 || surplusMovements[0].Kind != farmacia.CashIn ||
+		surplusMovements[0].AmountCents != 500 || surplusMovements[0].Reason != "Ajuste de cierre (sobrante)" {
+		t.Errorf("surplus movements = %+v, err = %v", surplusMovements, err)
+	}
+
+	// Exact count adds no adjustment.
+	exact := mustOpenSession(t, s, pos.ID, user.ID, 1000, testTime(2026, 6, 3, 8, 0))
+	if closedExact, err := s.CloseCashSessionCounted(exact.ID, user.ID, testTime(2026, 6, 3, 20, 0), 1000); err != nil || closedExact.ClosingCents != 1000 {
+		t.Fatalf("exact close = %+v, err = %v", closedExact, err)
+	}
+	if exactMovements, err := s.CashMovementsBySession(exact.ID); err != nil || len(exactMovements) != 0 {
+		t.Errorf("exact movements = %+v, err = %v", exactMovements, err)
+	}
+
+	// Negative counted amounts are rejected and leave the session open.
+	rejected := mustOpenSession(t, s, pos.ID, user.ID, 1000, testTime(2026, 6, 4, 8, 0))
+	if _, err := s.CloseCashSessionCounted(rejected.ID, user.ID, testTime(2026, 6, 4, 20, 0), -1); !errors.Is(err, farmacia.ErrNegativeAmount) {
+		t.Errorf("negative counted error = %v, want ErrNegativeAmount", err)
+	}
+	stillOpen, err := s.CashSession(rejected.ID)
+	if err != nil || stillOpen.Status != farmacia.CashOpen {
+		t.Errorf("session after rejected close = %+v, err = %v", stillOpen, err)
+	}
+}

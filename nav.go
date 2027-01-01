@@ -105,6 +105,9 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	purchaseCount := fluidui.Computed(models.purchases.data, func(data catalogData) string {
 		return strconv.Itoa(len(data.Receipts))
 	})
+	salesCount := fluidui.Computed(models.products.data, func(data catalogData) string {
+		return strconv.Itoa(len(data.Sales))
+	})
 	notCollapsed := fluidui.Computed(shell.collapsed, func(collapsed bool) bool { return !collapsed })
 
 	mark := sidebarBrandMark()
@@ -155,10 +158,13 @@ func sidebar(shell *appShell, models *appModels) fluidui.Element {
 	suppliers.Widget.PaintControl = paintNavItem(shell, pageSuppliers, lucide.Truck, false, supplierCount)
 
 	sales := fluidui.NewButton("Ventas", fluidui.ButtonProps{
-		Variant:  fluidui.Ghost,
-		Disabled: true,
-	}).ID(navSalesID).Height(fluidui.Px(36)).Fluid().NoShrink().WithTooltip("Ventas (pronto)")
-	sales.Widget.PaintControl = paintNavItem(shell, pageSales, lucide.ShoppingCart, true, nil)
+		Variant: fluidui.Ghost,
+		OnClick: func() {
+			shell.nav.Set(pageSales)
+			models.ventas.showSaleTab()
+		},
+	}).ID(navSalesID).Height(fluidui.Px(36)).Fluid().NoShrink()
+	sales.Widget.PaintControl = paintNavItem(shell, pageSales, lucide.ShoppingCart, false, salesCount)
 
 	purchases := fluidui.NewButton("Compras", fluidui.ButtonProps{
 		Variant: fluidui.Ghost,
