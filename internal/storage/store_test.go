@@ -101,13 +101,12 @@ func receiptFor(branchID, supplierID, productID int64, number, batch string, qua
 func TestOpenAppliesStageOneSchemaAndConstraints(t *testing.T) {
 	s := openTestStore(t)
 
-	var version int
-	var name string
-	if err := s.db.Raw("SELECT version, name FROM schema_migrations").Row().Scan(&version, &name); err != nil {
+	var names []string
+	if err := s.db.Raw("SELECT name FROM schema_migrations ORDER BY version").Scan(&names).Error; err != nil {
 		t.Fatalf("reading schema_migrations: %v", err)
 	}
-	if version != 1 || name != "0001_stage1_schema.sql" {
-		t.Errorf("migration = %d %q, want 1 0001_stage1_schema.sql", version, name)
+	if len(names) != 2 || names[0] != "0001_stage1_schema.sql" || names[1] != "0002_stage2_sales.sql" {
+		t.Errorf("migrations = %v, want [0001_stage1_schema.sql 0002_stage2_sales.sql]", names)
 	}
 
 	for _, table := range []string{
