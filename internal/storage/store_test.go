@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"farmacia-go/internal/farmacia"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 func testDate(y int, m time.Month, d int) time.Time {
@@ -702,5 +704,47 @@ func TestPurchaseOrdersPersistence(t *testing.T) {
 	}
 	if got := countRows(t, s, "purchase_order_items"); got != beforeItems {
 		t.Errorf("purchase_order_items = %d after rollback, want %d", got, beforeItems)
+	}
+}
+
+func TestOpenArchivesLegacyDatabaseAndStartsFresh(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "legacy.db")
+	legacy, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Exec("CREATE TABLE products (code TEXT PRIMARY KEY, name TEXT NOT NULL, price_cents INTEGER NOT NULL, pack_size INTEGER NOT NULL)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Exec("INSERT INTO products VALUES ('FAR-001', 'Viejo', 100, 10)").Error; err != nil {
+		t.Fatal(err)
+	}
+	legacyDB, _ := legacy.DB()
+	legacyDB.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open(legacy) error = %v", err)
+	}
+	defer s.Close()
+	products, err := s.Products()
+	if err != nil || len(products) != 0 {
+		t.Fatalf("Products() = %v, %v; want the fresh empty catalogue", products, err)
+	}
+	matches, _ := filepath.Glob(path + ".pre-redesign-*")
+	if len(matches) != 1 {
+		t.Fatalf("backup files = %v, want exactly one archived database", matches)
+	}
+	backup, err := gorm.Open(sqlite.Open(matches[0]), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept int64
+	if err := backup.Table("products").Count(&kept).Error; err != nil || kept != 1 {
+		t.Errorf("archived database products = %d, %v; want the old row kept", kept, err)
+	}
+	if backupDB, err := backup.DB(); err == nil {
+		backupDB.Close()
 	}
 }
