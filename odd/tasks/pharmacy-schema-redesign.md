@@ -18,7 +18,7 @@ Riesgo: alto (item 1: datos almacenados y formato; item 3: la UI y el storage ac
 
 ## Tasks
 
-- T1 — S1, S2, S3, S4, S6 — worker — Migraciones SQL versionadas embebidas (runner + `schema_migrations`), esquema de la etapa 1, dominio puro y storage nuevos; se retira el storage viejo y la UI de Productos se adapta lo mínimo para compilar; tests del runner, del dominio y del storage — commit: —
+- T1 — S1, S2, S3, S4, S6 — worker — Migraciones SQL versionadas embebidas (runner + `schema_migrations`), esquema de la etapa 1, dominio puro y storage nuevos; se retira el storage viejo y la UI de Productos se adapta lo mínimo para compilar; tests del runner, del dominio y del storage — commit: f849155
 - T2 — S1, S3, S7 — inline — Pantalla de Productos rehecha sobre el catálogo nuevo (producto con categoría de expendio, precio con historial, stock por sucursal, lotes con vencimiento y estado); `wails3 shot` claro/oscuro y recorrido MCP — commit: —
 - T3 — S1, S2, S7 — inline — UI de sucursales, proveedores y recepción de compra (cada ítem crea lote y movimiento en el kardex) — commit: —
 - T4 — S1, S3, S5, S6 — worker — Esquema, dominio y storage de la etapa 2 (puntos de venta, turnos de caja, clientes, ventas con líneas por lote FEFO, pagos, devoluciones, comprobante interno numerado) con tests — commit: —
@@ -33,3 +33,4 @@ Riesgo: alto (item 1: datos almacenados y formato; item 3: la UI y el storage ac
 - L2 — Decisiones de alcance: módulos elegidos: "Catálogo, lotes, vencimientos y stock", "Compras y proveedores", "Ventas, caja y comprobantes", "Recetas, obra social y pacientes"; marco: "Somos de bolivia investiga de bolivia como es"; sucursales: "Multi-sucursal/depósito desde el modelo"; datos: "Rediseño limpio (recomendado)".
 - L3 — Decisiones de entrega: comprobante: "Solo comprobante interno"; tramos: "Por etapas (recomendado)"; UI: "Rehacer la UI junto con la base".
 - L4 — Decisión técnica del diseño: `customers` en la etapa 2 (la venta puede nombrar cliente), recetas y coberturas en la etapa 3; migraciones SQL embebidas en vez de `AutoMigrate` para poder expresar `CHECK`, `UNIQUE` e índices; plata en `int64` centavos; stock siempre derivado del kardex con `lots.quantity_on_hand` como caché.
+- L5 — Advisory de la verificación de T1 (no bloqueantes, trabajo posterior): la migración no maneja una base vieja (S4 es reemplazo limpio, hay que borrar el archivo o renombrarlo); el lote destino de una transferencia hereda el estado del origen; `UpdatePurchaseOrderStatus` permite cualquier transición; recibir sobre un lote en cuarentena suma stock igual.
