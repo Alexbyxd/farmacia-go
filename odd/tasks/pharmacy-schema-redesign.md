@@ -20,7 +20,7 @@ Riesgo: alto (item 1: datos almacenados y formato; item 3: la UI y el storage ac
 
 - T1 — S1, S2, S3, S4, S6 — worker — Migraciones SQL versionadas embebidas (runner + `schema_migrations`), esquema de la etapa 1, dominio puro y storage nuevos; se retira el storage viejo y la UI de Productos se adapta lo mínimo para compilar; tests del runner, del dominio y del storage — commit: f849155
 - T2 — S1, S3, S7 — inline — Pantalla de Productos rehecha sobre el catálogo nuevo (producto con categoría de expendio, precio con historial, stock por sucursal, lotes con vencimiento y estado); `wails3 shot` claro/oscuro y recorrido MCP — commit: d97485e
-- T3 — S1, S2, S7 — inline — UI de sucursales, proveedores y recepción de compra (cada ítem crea lote y movimiento en el kardex) — commit: —
+- T3 — S1, S2, S7 — inline — UI de sucursales, proveedores y recepción de compra (cada ítem crea lote y movimiento en el kardex) — commit: 3d45a44
 - T4 — S1, S3, S5, S6 — worker — Esquema, dominio y storage de la etapa 2 (puntos de venta, turnos de caja, clientes, ventas con líneas por lote FEFO, pagos, devoluciones, comprobante interno numerado) con tests — commit: —
 - T5 — S1, S5, S7 — inline — UI de venta y caja (carrito con FEFO, cobro, cierre de turno, devolución) — commit: —
 - T6 — S1, S2, S6 — worker — Esquema, dominio y storage de la etapa 3 (médicos, recetas, ítems, dispensa de controlados con folio, coberturas en la venta) con tests, incluida la regla de receta obligatoria por categoría de expendio — commit: —

@@ -16,7 +16,10 @@ func TestVerifierSchemaExactInventoryAndConstraints(t *testing.T) {
 		"products": true, "product_prices": true, "suppliers": true, "lots": true,
 		"stock_movements": true, "stock_transfers": true, "stock_transfer_lines": true,
 		"purchase_orders": true, "purchase_order_items": true, "purchase_receipts": true,
-		"purchase_receipt_items": true, "schema_migrations": true, "sqlite_sequence": true,
+		"purchase_receipt_items": true, "points_of_sale": true, "cash_sessions": true,
+		"cash_movements": true, "customers": true, "sales": true, "sale_lines": true,
+		"payments": true, "sale_returns": true, "sale_return_lines": true,
+		"schema_migrations": true, "sqlite_sequence": true,
 	}
 	var names []string
 	if err := s.db.Raw("SELECT name FROM sqlite_master WHERE type='table'").Scan(&names).Error; err != nil {
@@ -76,8 +79,8 @@ func TestVerifierSchemaExactInventoryAndConstraints(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer s2.Close()
-	if n := countRows(t, s2, "schema_migrations"); n != 1 {
-		t.Errorf("schema_migrations=%d want 1 after reopen", n)
+	if n := countRows(t, s2, "schema_migrations"); n != 2 {
+		t.Errorf("schema_migrations=%d want 2 after reopen", n)
 	}
 }
 
